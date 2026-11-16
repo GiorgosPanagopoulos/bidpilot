@@ -4,26 +4,54 @@ import logging
 from typing import Any
 
 import chromadb
+import numpy as np
 from chromadb import Collection
 from chromadb.api import ClientAPI
+from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
 from app.core.settings import settings
 from app.models.tender import Tender
 
 logger = logging.getLogger(__name__)
 
-COLLECTION_NAME = "tenders"
+# Bump the suffix whenever the embedding model or distance space changes;
+# scripts/reindex_tenders.py rebuilds it from Mongo.
+COLLECTION_NAME = "tenders_v2"
+LEGACY_COLLECTIONS = ("tenders",)
 
 _client: ClientAPI | None = None
 _collection: Collection | None = None
+_embedding_fn = DefaultEmbeddingFunction()
+
+
+def _get_client() -> ClientAPI:
+    global _client
+    if _client is None:
+        _client = chromadb.PersistentClient(path=settings.chroma_path)
+    return _client
 
 
 def _get_collection() -> Collection:
-    global _client, _collection
+    global _collection
     if _collection is None:
-        _client = chromadb.PersistentClient(path=settings.chroma_path)
-        _collection = _client.get_or_create_collection(COLLECTION_NAME)
+        _collection = _get_client().get_or_create_collection(
+            COLLECTION_NAME,
+            embedding_function=_embedding_fn,  # type: ignore[arg-type]
+            configuration={"hnsw": {"space": "cosine"}},
+        )
     return _collection
+
+
+def reset_collection() -> Collection:
+    """Drop the tender collection (and legacy ones) and create it empty."""
+    global _collection
+    client = _get_client()
+    existing = {c.name for c in client.list_collections()}
+    for name in (COLLECTION_NAME, *LEGACY_COLLECTIONS):
+        if name in existing:
+            client.delete_collection(name)
+    _collection = None
+    return _get_collection()
 
 
 def _tender_text(tender: Tender) -> str:
@@ -45,8 +73,6 @@ def upsert_tender_embedding(tender: Tender) -> None:
         "description": tender.description,
         "exclusion_flags": ",".join(tender.exclusion_flags),
     }
-    # ChromaDB default embedding function (sentence-transformers) used for Phase 1;
-    # swap for Voyage-3 via langchain-anthropic in Phase 3 when prompt layer is ready.
     col.upsert(ids=[tender.id], metadatas=[meta], documents=[text])
 
 
@@ -76,3 +102,26 @@ def query_tenders(
         {"id": tid, "metadata": meta, "distance": dist}
         for tid, meta, dist in zip(ids, metadatas, distances)
     ]
+
+
+def semantic_scores(query_text: str, tender_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Cosine similarity of the query to each given tender, plus its metadata.
+
+    Ids missing from the collection are left out of the result.
+    """
+    if not tender_ids:
+        return {}
+    col = _get_collection()
+    got = col.get(ids=tender_ids, include=["metadatas", "embeddings"])
+    embeddings = got["embeddings"]
+    metadatas = got["metadatas"]
+    if embeddings is None or metadatas is None or len(got["ids"]) == 0:
+        return {}
+    q = np.asarray(_embedding_fn([query_text])[0], dtype=np.float32)
+    m = np.asarray(embeddings, dtype=np.float32)
+    denom = np.linalg.norm(m, axis=1) * (np.linalg.norm(q) or 1.0)
+    sims = (m @ q) / np.where(denom == 0, 1.0, denom)
+    return {
+        tid: {"metadata": meta, "similarity": float(sim)}
+        for tid, meta, sim in zip(got["ids"], metadatas, sims)
+    }

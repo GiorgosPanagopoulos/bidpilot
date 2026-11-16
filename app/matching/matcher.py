@@ -6,11 +6,13 @@ from decimal import Decimal
 
 from app.core.exceptions import MatchingError
 from app.core.settings import settings
+from app.matching.cpv import cpv_candidate_filter, cpv_coverage, nuts_related
 from app.matching.eligibility import engine
 from app.models.company import CompanyProfile
 from app.models.match import EligibilityCheck, MatchResult
 from app.models.tender import Tender, TenderStatus
-from app.vectorstore.chroma import query_tenders
+from app.repositories.tenders import find_open_tender_ids
+from app.vectorstore.chroma import query_tenders, semantic_scores
 
 logger = logging.getLogger(__name__)
 
@@ -23,14 +25,16 @@ def _build_query(profile: CompanyProfile) -> str:
     return " ".join(parts)
 
 
+def _split(csv: str) -> list[str]:
+    return [c.strip() for c in csv.split(",") if c.strip()]
+
+
 def _cpv_overlap(profile_cpvs: list[str], tender_cpv_str: str) -> int:
-    tender_cpvs = set(c.strip() for c in tender_cpv_str.split(",") if c.strip())
-    return len(set(profile_cpvs) & tender_cpvs)
+    return cpv_coverage(profile_cpvs, _split(tender_cpv_str))[0]
 
 
 def _nuts_match(profile_regions: list[str], tender_nuts_str: str) -> bool:
-    tender_nuts = set(n.strip() for n in tender_nuts_str.split(",") if n.strip())
-    return bool(set(profile_regions) & tender_nuts)
+    return nuts_related(profile_regions, _split(tender_nuts_str))
 
 
 def _budget_feasible(budget_str: str, turnover: Decimal, factor: float) -> bool:
@@ -66,7 +70,7 @@ def _rule_score_and_reasons(
         failed.append("deadline passed")
     if meta.get("status", "open") != "open":
         failed.append("tender not open")
-    overlap = _cpv_overlap(profile.cpv_codes, meta.get("cpv", ""))
+    overlap, cpv_ratio = cpv_coverage(profile.cpv_codes, _split(meta.get("cpv", "")))
     if overlap == 0:
         failed.append("no CPV overlap")
 
@@ -75,13 +79,9 @@ def _rule_score_and_reasons(
     # soft criteria
     score = 0.0
 
-    profile_cpv_count = max(len(profile.cpv_codes), 1)
-    tender_cpvs = [c for c in meta.get("cpv", "").split(",") if c.strip()]
-    tender_cpv_count = max(len(tender_cpvs), 1)
-    cpv_ratio = overlap / min(profile_cpv_count, tender_cpv_count)
     score += 0.5 * cpv_ratio
     if cpv_ratio > 0:
-        reasons.append(f"CPV overlap {overlap} code(s) ({cpv_ratio:.0%})")
+        reasons.append(f"CPV overlap {overlap} code(s) ({cpv_ratio:.0%} of tender scope)")
 
     nuts_hit = _nuts_match(profile.regions, meta.get("nuts", ""))
     score += 0.3 * (1.0 if nuts_hit else 0.0)
@@ -141,19 +141,31 @@ def _meta_to_tender(tid: str, meta: dict) -> Tender:
     )
 
 
+async def _candidate_ids(profile: CompanyProfile, query: str) -> list[str]:
+    """CPV-related open tenders (by prefix) plus the semantic top-k."""
+    by_cpv = await find_open_tender_ids(
+        cpv_candidate_filter(profile.cpv_codes), limit=settings.match_max_candidates
+    )
+    by_text = [c["id"] for c in query_tenders(query, top_k=settings.match_top_k)]
+    return list(dict.fromkeys([*by_cpv, *by_text]))
+
+
 async def run_matching(profile: CompanyProfile) -> list[MatchResult]:
+    query = _build_query(profile)
     try:
-        query = _build_query(profile)
-        candidates = query_tenders(query, top_k=settings.match_top_k)
+        ids = await _candidate_ids(profile, query)
+        scored = semantic_scores(query, ids)
     except Exception as exc:
-        raise MatchingError(f"vector query failed: {exc}") from exc
+        raise MatchingError(f"candidate retrieval failed: {exc}") from exc
+
+    missing = len(ids) - len(scored)
+    if missing:
+        logger.warning("%d candidate tender(s) have no embedding; reindex needed", missing)
 
     results: list[MatchResult] = []
-    for candidate in candidates:
-        tid = candidate["id"]
+    for tid, candidate in scored.items():
         meta = candidate["metadata"]
-        distance = candidate.get("distance", 1.0)
-        semantic_score = max(0.0, 1.0 - float(distance))
+        semantic_score = max(0.0, candidate["similarity"])
 
         rule_score, reasons, base_eligibility = _rule_score_and_reasons(profile, meta)
 

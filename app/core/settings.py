@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     weight_semantic: float = Field(0.6, alias="WEIGHT_SEMANTIC")
     weight_rule: float = Field(0.4, alias="WEIGHT_RULE")
     match_top_k: int = Field(20, alias="MATCH_TOP_K")
+    match_max_candidates: int = Field(300, alias="MATCH_MAX_CANDIDATES")
     budget_feasibility_factor: float = Field(2.0, alias="BUDGET_FEASIBILITY_FACTOR")
 
     # ingestion schedule (cron expression)

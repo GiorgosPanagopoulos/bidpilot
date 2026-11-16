@@ -2,6 +2,7 @@
 
     python scripts/create_user.py admin@acme.gr --company-id acme --role admin --company-name "Acme"
     python scripts/create_user.py guest@bidpilot.local --company-id demo-co --role viewer --demo
+    python scripts/create_user.py admin@acme.gr --reset-password
 
 The password is read from BIDPILOT_PASSWORD or prompted, never passed as an argument.
 """
@@ -22,18 +23,22 @@ from app.core.security import hash_password  # noqa: E402
 from app.models.company import CompanyProfile  # noqa: E402
 from app.models.user import User  # noqa: E402
 from app.repositories.companies import get_company, upsert_company  # noqa: E402
-from app.repositories.mongo import close_client  # noqa: E402
+from app.repositories.mongo import close_client, get_db  # noqa: E402
+from app.repositories.users import COLLECTION as USERS  # noqa: E402
 from app.repositories.users import create_user, ensure_user_indexes, get_user_by_email  # noqa: E402
 
 
 async def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("email")
-    parser.add_argument("--company-id", required=True)
+    parser.add_argument("--company-id")
+    parser.add_argument("--reset-password", action="store_true", help="only set a new password")
     parser.add_argument("--role", choices=["admin", "member", "viewer"], default="viewer")
     parser.add_argument("--demo", action="store_true", help="public demo account (daily quota)")
     parser.add_argument("--company-name", help="create the company if it does not exist")
     args = parser.parse_args()
+    if not args.reset_password and not args.company_id:
+        parser.error("--company-id is required")
 
     password = os.environ.get("BIDPILOT_PASSWORD") or getpass.getpass("Password: ")
     if len(password) < 10:
@@ -42,6 +47,16 @@ async def main() -> int:
 
     try:
         await ensure_user_indexes()
+        if args.reset_password:
+            res = await get_db()[USERS].update_one(
+                {"email": args.email.strip().lower()},
+                {"$set": {"hashed_password": hash_password(password)}},
+            )
+            if res.matched_count == 0:
+                print(f"user {args.email} not found", file=sys.stderr)
+                return 1
+            print(f"password reset for {args.email}")
+            return 0
         if await get_user_by_email(args.email):
             print(f"user {args.email} already exists", file=sys.stderr)
             return 1

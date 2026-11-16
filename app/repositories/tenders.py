@@ -39,3 +39,9 @@ async def list_tenders(
         doc["id"] = doc.pop("_id")
         results.append(Tender(**doc))
     return results
+
+
+async def find_open_tender_ids(filt: dict, limit: int) -> list[str]:
+    query = {"$and": [{"status": TenderStatus.OPEN.value}, filt]}
+    cursor = get_db()[COLLECTION].find(query, {"_id": 1}).limit(limit)
+    return [doc["_id"] async for doc in cursor]
