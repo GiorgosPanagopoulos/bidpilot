@@ -7,7 +7,7 @@ from app.models.match import MatchResult
 from app.models.user import User
 from app.repositories.audit import fire_and_forget
 from app.repositories.companies import get_company
-from app.repositories.matches import list_matches, upsert_match
+from app.repositories.matches import list_matches, replace_matches
 
 router = APIRouter(prefix="/matches", tags=["matches"])
 
@@ -20,8 +20,7 @@ async def compute_matches(
     ensure_own_company(company_id, user)
     profile = await get_company(company_id)
     results = await run_matching(profile)
-    for r in results:
-        await upsert_match(r)
+    await replace_matches(company_id, results)
     fire_and_forget(
         "matches.run",
         {"company_id": company_id, "count": len(results), "rule_version": engine.rule_version},

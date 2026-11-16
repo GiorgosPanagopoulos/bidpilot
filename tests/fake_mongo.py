@@ -109,6 +109,9 @@ class FakeCollection:
             _apply_update(doc, update, inserting=False)
         return copy.deepcopy(doc) if return_document == ReturnDocument.AFTER else before
 
+    async def delete_many(self, filt: dict[str, Any]) -> None:
+        self.docs = [d for d in self.docs if not _matches(d, filt)]
+
     async def create_index(self, *args: Any, **kwargs: Any) -> str:
         return "ok"
 
