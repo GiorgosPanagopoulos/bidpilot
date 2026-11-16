@@ -38,8 +38,9 @@ async def test_ingest_guard_raises_drafting_error():
     from app.core.exceptions import DraftingError
 
     with patch("agent.executor.has_tender_docs", return_value=False):
-        with pytest.raises(DraftingError, match="no ingested document"):
+        with pytest.raises(DraftingError, match="no ingested document") as exc_info:
             await run_drafting_agent(company_id="comp-001", tender_id="tender-001")
+    assert exc_info.value.status_code == 409
 
 
 @pytest.mark.asyncio

@@ -18,7 +18,7 @@ from agent.tools import (
     self_check,
 )
 from app.core.context import current_tenant
-from app.core.exceptions import DraftingError
+from app.core.exceptions import DocumentNotIngestedError, DraftingError
 from app.core.settings import settings
 from app.models.draft import BidDraft
 from app.repositories.audit import fire_and_forget
@@ -64,7 +64,7 @@ async def run_drafting_agent(company_id: str, tender_id: str) -> BidDraft:
     Raises DraftingError if the tender has no ingested document or the agent fails.
     """
     if not has_tender_docs(tender_id):
-        raise DraftingError(
+        raise DocumentNotIngestedError(
             f"tender {tender_id} has no ingested document; "
             f"POST /tenders/{tender_id}/ingest-doc first"
         )

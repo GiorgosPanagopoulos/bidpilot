@@ -51,6 +51,12 @@ class DraftingError(BidPilotError):
     detail = "bid drafting failed"
 
 
+class DocumentNotIngestedError(DraftingError):
+    # precondition, not a server fault
+    status_code = 409
+    detail = "tender has no ingested document"
+
+
 class AwardIngestionError(BidPilotError):
     status_code = 500
     detail = "award ingestion failed"
