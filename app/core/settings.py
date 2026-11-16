@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     weight_rule: float = Field(0.4, alias="WEIGHT_RULE")
     match_top_k: int = Field(20, alias="MATCH_TOP_K")
     match_max_candidates: int = Field(300, alias="MATCH_MAX_CANDIDATES")
+
+    # multilingual ONNX model via fastembed; changing it needs scripts/reindex_tenders.py
+    embedding_model: str = Field(
+        "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2", alias="EMBEDDING_MODEL"
+    )
+    embedding_cache_dir: str = Field("./models", alias="EMBEDDING_CACHE_DIR")
     budget_feasibility_factor: float = Field(2.0, alias="BUDGET_FEASIBILITY_FACTOR")
 
     # ingestion schedule (cron expression)

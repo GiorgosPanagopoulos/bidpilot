@@ -9,6 +9,7 @@ venv/
 env/
 .env
 chroma_data/
+models/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/

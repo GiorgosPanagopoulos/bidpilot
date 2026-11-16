@@ -62,12 +62,12 @@ def test_collection_uses_cosine_space(mem_chroma):
     assert col.configuration["hnsw"]["space"] == "cosine"
 
 
-def test_reset_drops_legacy_collection(mem_chroma):
-    mem_chroma.create_collection("tenders")
+def test_reset_drops_other_tender_collections_only(mem_chroma):
+    for name in ("tenders", "tenders_v2", "tender_docs"):
+        mem_chroma.create_collection(name)
     chroma.reset_collection()
     names = {c.name for c in mem_chroma.list_collections()}
-    assert "tenders" not in names
-    assert chroma.COLLECTION_NAME in names
+    assert names == {chroma.COLLECTION_NAME, "tender_docs"}
 
 
 def test_semantic_scores_are_cosine_similarities(mem_chroma):
@@ -81,18 +81,43 @@ def test_semantic_scores_are_cosine_similarities(mem_chroma):
     assert scores["a"]["metadata"]["cpv"] == "72262000"
 
 
-async def test_run_matching_includes_cpv_candidates_outside_semantic_top_k(mem_chroma):
-    chroma.reset_collection()
-    chroma.upsert_tender_embedding(_tender("it", "Υπηρεσίες ανάπτυξης λογισμικού", ["72262000"]))
-    chroma.upsert_tender_embedding(_tender("road", "Συντήρηση οδών", ["45233000"]))
-    profile = CompanyProfile(
+def _profile(tags: list[str]) -> CompanyProfile:
+    return CompanyProfile(
         id="c1",
         name="Demo",
         cpv_codes=["72000000"],
         regions=["EL303"],
         annual_turnover=Decimal("1000000"),
-        capacity_tags=["software"],
+        capacity_tags=tags,
     )
+
+
+def test_build_query_uses_tags_only():
+    assert matcher._build_query(_profile(["software", " ", "ERP"])) == "software, ERP"
+    assert matcher._build_query(_profile([])) is None
+
+
+async def test_run_matching_without_tags_is_rule_only(mem_chroma):
+    chroma.reset_collection()
+    chroma.upsert_tender_embedding(_tender("it", "Υπηρεσίες ανάπτυξης λογισμικού", ["72262000"]))
+    query = patch.object(matcher, "query_tenders")
+    with (
+        patch.object(matcher, "find_open_tender_ids", AsyncMock(return_value=["it"])),
+        query as query_mock,
+    ):
+        results = await matcher.run_matching(_profile([]))
+
+    query_mock.assert_not_called()
+    assert [r.tender_id for r in results] == ["it"]
+    assert results[0].semantic_score == 0.0
+    assert results[0].score == results[0].rule_score
+
+
+async def test_run_matching_includes_cpv_candidates_outside_semantic_top_k(mem_chroma):
+    chroma.reset_collection()
+    chroma.upsert_tender_embedding(_tender("it", "Υπηρεσίες ανάπτυξης λογισμικού", ["72262000"]))
+    chroma.upsert_tender_embedding(_tender("road", "Συντήρηση οδών", ["45233000"]))
+    profile = _profile(["software"])
     # CPV query finds the IT tender; the semantic top-k (k=1) is mocked to miss it
     with (
         patch.object(matcher, "find_open_tender_ids", AsyncMock(return_value=["it"])),

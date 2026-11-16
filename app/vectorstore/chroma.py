@@ -5,23 +5,29 @@ from typing import Any
 
 import chromadb
 import numpy as np
-from chromadb import Collection
+from chromadb import Collection, Documents, EmbeddingFunction
 from chromadb.api import ClientAPI
-from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
 from app.core.settings import settings
 from app.models.tender import Tender
+from app.vectorstore.embeddings import collection_suffix, default_embedding_function
 
 logger = logging.getLogger(__name__)
 
-# Bump the suffix whenever the embedding model or distance space changes;
-# scripts/reindex_tenders.py rebuilds it from Mongo.
-COLLECTION_NAME = "tenders_v2"
-LEGACY_COLLECTIONS = ("tenders",)
+# One collection per embedding model; scripts/reindex_tenders.py rebuilds it from Mongo.
+COLLECTION_PREFIX = "tenders"
+COLLECTION_NAME = f"{COLLECTION_PREFIX}_{collection_suffix(settings.embedding_model)}"
 
 _client: ClientAPI | None = None
 _collection: Collection | None = None
-_embedding_fn = DefaultEmbeddingFunction()
+_embedding_fn: EmbeddingFunction[Documents] | None = None
+
+
+def _get_embedding_fn() -> EmbeddingFunction[Documents]:
+    global _embedding_fn
+    if _embedding_fn is None:
+        _embedding_fn = default_embedding_function()
+    return _embedding_fn
 
 
 def _get_client() -> ClientAPI:
@@ -36,28 +42,26 @@ def _get_collection() -> Collection:
     if _collection is None:
         _collection = _get_client().get_or_create_collection(
             COLLECTION_NAME,
-            embedding_function=_embedding_fn,  # type: ignore[arg-type]
+            embedding_function=_get_embedding_fn(),  # type: ignore[arg-type]
             configuration={"hnsw": {"space": "cosine"}},
         )
     return _collection
 
 
 def reset_collection() -> Collection:
-    """Drop the tender collection (and legacy ones) and create it empty."""
+    """Drop every tender collection (any model, legacy included) and create the current one."""
     global _collection
     client = _get_client()
-    existing = {c.name for c in client.list_collections()}
-    for name in (COLLECTION_NAME, *LEGACY_COLLECTIONS):
-        if name in existing:
-            client.delete_collection(name)
+    for col in client.list_collections():
+        if col.name == COLLECTION_PREFIX or col.name.startswith(f"{COLLECTION_PREFIX}_"):
+            client.delete_collection(col.name)
     _collection = None
     return _get_collection()
 
 
 def _tender_text(tender: Tender) -> str:
-    cpv_str = " ".join(tender.cpv_codes)
-    nuts_str = " ".join(tender.nuts)
-    return f"{tender.title} {tender.description} CPV:{cpv_str} NUTS:{nuts_str}"
+    # codes are matched by rules; numbers only add noise to the embedding
+    return f"{tender.title}. {tender.description}".strip(". ")
 
 
 def upsert_tender_embedding(tender: Tender) -> None:
@@ -104,10 +108,10 @@ def query_tenders(
     ]
 
 
-def semantic_scores(query_text: str, tender_ids: list[str]) -> dict[str, dict[str, Any]]:
+def semantic_scores(query_text: str | None, tender_ids: list[str]) -> dict[str, dict[str, Any]]:
     """Cosine similarity of the query to each given tender, plus its metadata.
 
-    Ids missing from the collection are left out of the result.
+    Ids missing from the collection are left out. No query gives similarity 0.
     """
     if not tender_ids:
         return {}
@@ -117,10 +121,13 @@ def semantic_scores(query_text: str, tender_ids: list[str]) -> dict[str, dict[st
     metadatas = got["metadatas"]
     if embeddings is None or metadatas is None or len(got["ids"]) == 0:
         return {}
-    q = np.asarray(_embedding_fn([query_text])[0], dtype=np.float32)
     m = np.asarray(embeddings, dtype=np.float32)
-    denom = np.linalg.norm(m, axis=1) * (np.linalg.norm(q) or 1.0)
-    sims = (m @ q) / np.where(denom == 0, 1.0, denom)
+    if query_text:
+        q = np.asarray(_get_embedding_fn()([query_text])[0], dtype=np.float32)
+        denom = np.linalg.norm(m, axis=1) * (np.linalg.norm(q) or 1.0)
+        sims = (m @ q) / np.where(denom == 0, 1.0, denom)
+    else:
+        sims = np.zeros(len(m), dtype=np.float32)
     return {
         tid: {"metadata": meta, "similarity": float(sim)}
         for tid, meta, sim in zip(got["ids"], metadatas, sims)

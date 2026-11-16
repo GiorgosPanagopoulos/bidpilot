@@ -17,12 +17,10 @@ from app.vectorstore.chroma import query_tenders, semantic_scores
 logger = logging.getLogger(__name__)
 
 
-def _build_query(profile: CompanyProfile) -> str:
-    parts = [profile.name]
-    parts.extend(profile.cpv_codes)
-    parts.extend(profile.capacity_tags)
-    parts.extend(profile.regions)
-    return " ".join(parts)
+def _build_query(profile: CompanyProfile) -> str | None:
+    """Free-text capabilities only; codes are handled by the rules. None = no semantic signal."""
+    tags = [t.strip() for t in profile.capacity_tags if t.strip()]
+    return ", ".join(tags) if tags else None
 
 
 def _split(csv: str) -> list[str]:
@@ -141,12 +139,12 @@ def _meta_to_tender(tid: str, meta: dict) -> Tender:
     )
 
 
-async def _candidate_ids(profile: CompanyProfile, query: str) -> list[str]:
+async def _candidate_ids(profile: CompanyProfile, query: str | None) -> list[str]:
     """CPV-related open tenders (by prefix) plus the semantic top-k."""
     by_cpv = await find_open_tender_ids(
         cpv_candidate_filter(profile.cpv_codes), limit=settings.match_max_candidates
     )
-    by_text = [c["id"] for c in query_tenders(query, top_k=settings.match_top_k)]
+    by_text = [c["id"] for c in query_tenders(query, top_k=settings.match_top_k)] if query else []
     return list(dict.fromkeys([*by_cpv, *by_text]))
 
 
@@ -165,7 +163,7 @@ async def run_matching(profile: CompanyProfile) -> list[MatchResult]:
     results: list[MatchResult] = []
     for tid, candidate in scored.items():
         meta = candidate["metadata"]
-        semantic_score = max(0.0, candidate["similarity"])
+        semantic_score = max(0.0, candidate["similarity"]) if query else 0.0
 
         rule_score, reasons, base_eligibility = _rule_score_and_reasons(profile, meta)
 
@@ -181,7 +179,12 @@ async def run_matching(profile: CompanyProfile) -> list[MatchResult]:
             rule_version=engine_eligibility.rule_version,
         )
 
-        final_score = settings.weight_semantic * semantic_score + settings.weight_rule * rule_score
+        if query:
+            final_score = (
+                settings.weight_semantic * semantic_score + settings.weight_rule * rule_score
+            )
+        else:
+            final_score = rule_score
         results.append(
             MatchResult(
                 tender_id=tid,
