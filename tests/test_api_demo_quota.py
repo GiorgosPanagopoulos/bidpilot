@@ -1,4 +1,4 @@
-"""Daily draft budget for the public demo account."""
+"""Daily draft and match budgets for the public demo account."""
 
 from __future__ import annotations
 
@@ -97,4 +97,44 @@ async def test_demo_quota_is_checked_after_tenant(api, agent, make_user, fake_db
     _, token = await make_user("demo-co", "viewer", is_demo=True)
 
     assert (await _run(api, token, company_id="acme")).status_code == 404
+    assert fake_db["demo_usage"].docs == []
+
+
+@pytest.fixture
+def matcher():
+    with patch("app.api.routers.matches.run_matching", new=AsyncMock(return_value=[])) as m:
+        yield m
+
+
+async def _run_match(api, token: str):
+    return await api.post("/matches/run?company_id=demo-co", headers=bearer(token))
+
+
+async def test_demo_match_runs_have_their_own_daily_limit(
+    api, agent, matcher, make_user, monkeypatch
+):
+    monkeypatch.setattr(settings, "demo_daily_matches", 1)
+    _, token = await make_user("demo-co", "viewer", is_demo=True)
+
+    assert (await _run_match(api, token)).status_code == 200
+    assert (await _run_match(api, token)).status_code == 429
+    # drafts are counted separately
+    assert (await _run(api, token)).status_code == 201
+
+
+async def test_failed_match_run_is_refunded(api, make_user, monkeypatch):
+    monkeypatch.setattr(settings, "demo_daily_matches", 1)
+    _, token = await make_user("demo-co", "viewer", is_demo=True)
+
+    with patch("app.api.routers.matches.run_matching", new=AsyncMock(side_effect=RuntimeError)):
+        with pytest.raises(RuntimeError):
+            await _run_match(api, token)
+    with patch("app.api.routers.matches.run_matching", new=AsyncMock(return_value=[])):
+        assert (await _run_match(api, token)).status_code == 200
+
+
+async def test_admin_match_runs_are_not_limited(api, matcher, make_user, fake_db):
+    _, token = await make_user("demo-co", "admin")
+    for _ in range(3):
+        assert (await _run_match(api, token)).status_code == 200
     assert fake_db["demo_usage"].docs == []

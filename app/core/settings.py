@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     # public demo account; empty DEMO_EMAIL disables POST /auth/demo
     demo_email: str = Field("", alias="DEMO_EMAIL")
     demo_daily_drafts: int = Field(2, alias="DEMO_DAILY_DRAFTS")
+    demo_daily_matches: int = Field(10, alias="DEMO_DAILY_MATCHES")
 
     @property
     def cors_origins_list(self) -> list[str]:

@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import get_current_user, require_admin, require_writer
+from app.api.deps import get_current_user, require_admin
 from app.core.exceptions import DocumentParsingError, NotFoundError
 from app.ingestion.doc_parser import parse_pdf_to_chunks
 from app.ingestion.scheduler import ingest_pipeline
@@ -40,7 +40,8 @@ async def list_tenders_endpoint(
 @router.post("/{tender_id}/ingest-doc", status_code=202)
 async def ingest_doc(
     tender_id: str,
-    _: User = Depends(require_writer),
+    # Tender documents are shared across tenants, so fetching them is a platform action.
+    _: User = Depends(require_admin),
 ) -> dict:
     tender = await get_tender(tender_id)
     if tender is None:

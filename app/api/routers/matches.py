@@ -8,6 +8,7 @@ from app.models.user import User
 from app.repositories.audit import fire_and_forget
 from app.repositories.companies import get_company
 from app.repositories.matches import list_matches, replace_matches
+from app.services.demo_quota import consume_match_quota, refund_match_quota
 
 router = APIRouter(prefix="/matches", tags=["matches"])
 
@@ -19,7 +20,13 @@ async def compute_matches(
 ) -> list[MatchResult]:
     ensure_own_company(company_id, user)
     profile = await get_company(company_id)
-    results = await run_matching(profile)
+    charged_day = await consume_match_quota(user)
+    try:
+        results = await run_matching(profile)
+    except Exception:
+        if charged_day is not None:
+            await refund_match_quota(user, charged_day)
+        raise
     await replace_matches(company_id, results)
     fire_and_forget(
         "matches.run",

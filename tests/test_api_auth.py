@@ -129,6 +129,14 @@ async def test_ingest_is_admin_only(api, make_user, path, target):
     assert res.json() == {"ingested": 7}
 
 
+async def test_tender_doc_ingest_is_admin_only(api, make_user):
+    _, member = await make_user("acme", "member")
+    _, demo = await make_user("demo-co", "viewer", is_demo=True)
+    for token in (member, demo):
+        res = await api.post("/tenders/t1/ingest-doc", headers=bearer(token))
+        assert res.status_code == 403
+
+
 async def test_company_upsert_is_admin_only_and_pinned_to_own_company(api, make_user):
     _, admin = await make_user("acme", "admin")
     _, member = await make_user("acme", "member")
