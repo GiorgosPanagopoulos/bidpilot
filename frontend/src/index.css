@@ -25,11 +25,46 @@
   --color-warn-soft: #fdf3e4;
   --color-bad: #b91c1c;
   --color-bad-soft: #fbeaea;
+
+  --color-on-accent: #ffffff;
+  --color-brand: #0f766e;
+  --color-brand-panel: #0b4f4a;
+}
+
+/* Same names, darker values: every utility reads the variables. */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-canvas: #111312;
+  --color-surface: #191c1a;
+  --color-sunken: #222623;
+  --color-line: #2b2f2c;
+  --color-line-strong: #3b403c;
+  --color-ink: #e9ebe7;
+  --color-ink-2: #c3c7c1;
+  --color-muted: #8f948d;
+  --color-faint: #6a6f69;
+
+  --color-accent: #2dd4bf;
+  --color-accent-hover: #5eead4;
+  --color-accent-soft: #12332f;
+  --color-accent-ink: #99f6e4;
+
+  --color-ok: #4ade80;
+  --color-ok-soft: #142a1c;
+  --color-warn: #f5b544;
+  --color-warn-soft: #2e2413;
+  --color-bad: #f87171;
+  --color-bad-soft: #331a1a;
+
+  --color-on-accent: #04211d;
+  --color-brand-panel: #0c2926;
 }
 
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
+    color-scheme: light;
   }
 
   body {
@@ -43,6 +78,14 @@
   ::selection {
     background: var(--color-accent-soft);
     color: var(--color-accent-ink);
+  }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px var(--color-surface) inset;
+    -webkit-text-fill-color: var(--color-ink);
+    transition: background-color 9999s ease-out;
   }
 
   :focus-visible {

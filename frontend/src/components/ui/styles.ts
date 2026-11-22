@@ -4,7 +4,7 @@ export const card = "rounded-xl border border-line bg-surface";
 export const btnBase =
   "inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
-export const btnPrimary = `${btnBase} bg-accent px-4 py-2 text-white hover:bg-accent-hover`;
+export const btnPrimary = `${btnBase} bg-accent px-4 py-2 text-on-accent hover:bg-accent-hover`;
 
 export const btnSecondary = `${btnBase} border border-line-strong bg-surface px-4 py-2 text-ink hover:bg-sunken`;
 

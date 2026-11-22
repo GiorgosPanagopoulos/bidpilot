@@ -1,7 +1,7 @@
 export function LogoMark({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="8" className="fill-accent" />
+      <rect width="32" height="32" rx="8" className="fill-brand" />
       <path
         d="M16 6 22 16 16 26 10 16Z"
         fill="none"

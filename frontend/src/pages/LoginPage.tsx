@@ -6,6 +6,7 @@ import type { TokenResponse } from "../api/types";
 import { LogoMark } from "../components/layout/Logo";
 import { ErrorAlert } from "../components/ui/Alert";
 import { btnPrimary, btnSecondary, input, label } from "../components/ui/styles";
+import { ThemeToggle } from "../components/ui/ThemeToggle";
 import { useSessionActions } from "../hooks/useSession";
 import { errorMessage } from "../lib/errors";
 import { isAuthenticated } from "../store/authStore";
@@ -63,7 +64,7 @@ export function LoginPage() {
 
   return (
     <div className="grid min-h-screen bg-canvas lg:grid-cols-[1.1fr_1fr]">
-      <aside className="relative hidden overflow-hidden bg-accent-ink px-14 py-12 text-white lg:flex lg:flex-col">
+      <aside className="relative hidden overflow-hidden bg-brand-panel px-14 py-12 text-white lg:flex lg:flex-col">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-[0.07]"
@@ -107,7 +108,8 @@ export function LoginPage() {
         </p>
       </aside>
 
-      <section className="flex items-center justify-center px-6 py-12">
+      <section className="relative flex items-center justify-center px-6 py-12">
+        <ThemeToggle className="absolute right-4 top-4" />
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-2.5 lg:hidden">
             <LogoMark size={32} />

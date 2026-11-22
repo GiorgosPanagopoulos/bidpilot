@@ -5,6 +5,7 @@ import { ROLE_LABEL } from "../../lib/format";
 import { useAuthStore } from "../../store/authStore";
 import { useCompanyStore } from "../../store/companyStore";
 import { btnGhost } from "../ui/styles";
+import { ThemeToggle } from "../ui/ThemeToggle";
 import { Logo } from "./Logo";
 
 const links = [
@@ -70,6 +71,7 @@ export function Header() {
               </div>
             </>
           )}
+          <ThemeToggle />
           <button
             onClick={handleLogout}
             aria-label="Αποσύνδεση"

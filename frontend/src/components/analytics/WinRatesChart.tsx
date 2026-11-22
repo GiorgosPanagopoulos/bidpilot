@@ -21,7 +21,7 @@ export function WinRatesChart({ rates }: { rates: SupplierWinRate[] }) {
         <YAxis
           type="category"
           dataKey="supplier_name"
-          tick={{ ...axisTick, fontFamily: "Inter, sans-serif", fill: "#3f433e" }}
+          tick={{ ...axisTick, fontFamily: "Inter, sans-serif", fill: CHART.label }}
           axisLine={false}
           tickLine={false}
           width={150}
