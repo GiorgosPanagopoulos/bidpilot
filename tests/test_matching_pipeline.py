@@ -153,3 +153,17 @@ async def test_low_semantic_score_adds_relevance_warning(mem_chroma, monkeypatch
     by_id = {r.tender_id: r for r in results}
     assert matcher.LOW_RELEVANCE not in by_id["it"].eligibility.warnings
     assert matcher.LOW_RELEVANCE in by_id["road"].eligibility.warnings
+
+
+async def test_semantic_candidates_skip_expired_tenders(mem_chroma):
+    chroma.reset_collection()
+    chroma.upsert_tender_embedding(_tender("live", "Ανάπτυξη λογισμικού", ["72262000"]))
+    expired = _tender("expired", "Ανάπτυξη λογισμικού", ["72262000"]).model_copy(
+        update={"deadline": datetime.now(UTC) - timedelta(days=1)}
+    )
+    chroma.upsert_tender_embedding(expired)
+
+    with patch.object(matcher, "find_open_tender_ids", AsyncMock(return_value=[])):
+        results = await matcher.run_matching(_profile(["software"]))
+
+    assert [r.tender_id for r in results] == ["live"]

@@ -27,6 +27,8 @@ class RawTender(BaseModel):
 class Tender(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     source: Literal["TED", "KIMDIS", "ESIDIS"]
+    # Same procedure across republications and corrigenda; empty when the source has none.
+    procedure_id: str = ""
     title: str
     cpv_codes: list[str] = Field(default_factory=list)
     budget: Decimal | None = None

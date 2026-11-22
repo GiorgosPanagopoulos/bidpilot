@@ -27,8 +27,12 @@ _FIELDS = [
     "estimated-value-cur-proc",
     "buyer-country",
     "links",
+    "procedure-identifier",
+    "publication-date",
 ]
 _PAGE_LIMIT = 250
+# TED page-based search stops at 15000 results; stay well below.
+_MAX_PAGES = 40
 # Multilingual fields come keyed by ISO 639-3 code; Greek suppliers read Greek first.
 _LANG_PREFERENCE = ("ell", "eng")
 _LINK_LANG_PREFERENCE = ("ELL", "ENG")
@@ -45,11 +49,22 @@ class TEDSource:
 
     async def _search(self, body: dict[str, Any]) -> list[dict[str, Any]]:
         url = f"{self._base}{_SEARCH_PATH}"
+        notices: list[dict[str, Any]] = []
         try:
             async with httpx.AsyncClient(timeout=30) as client:
-                resp = await client.post(url, json=body)
-                resp.raise_for_status()
-                return list(resp.json().get("notices", []))
+                for page in range(1, _MAX_PAGES + 1):
+                    resp = await client.post(url, json={**body, "page": page})
+                    resp.raise_for_status()
+                    data = resp.json()
+                    batch = list(data.get("notices", []))
+                    notices.extend(batch)
+                    total = int(data.get("totalNoticeCount") or 0)
+                    if len(batch) < body["limit"] or len(notices) >= total:
+                        return notices
+                logger.warning(
+                    "TED search capped at %d pages (%d notices)", _MAX_PAGES, len(notices)
+                )
+                return notices
         except httpx.HTTPStatusError as exc:
             # TED explains rejected queries in the body; keep it for the logs.
             logger.error(
@@ -74,7 +89,9 @@ class TEDSource:
             raise
         except Exception as exc:
             raise TenderIngestionError(str(exc)) from exc
-        return [RawTender(source=TenderSource.TED, payload=n) for n in notices]
+        return [
+            RawTender(source=TenderSource.TED, payload=n) for n in latest_per_procedure(notices)
+        ]
 
     def normalize(self, raw: RawTender) -> Tender:
         p = raw.payload
@@ -88,6 +105,7 @@ class TEDSource:
         return Tender(
             id=f"ted-{notice_id}",
             source="TED",
+            procedure_id=str(p.get("procedure-identifier") or "").strip(),
             title=clean_title(_pick_lang(p.get("notice-title")) or "Untitled"),
             cpv_codes=_unique(_as_list(p.get("classification-cpv"))),
             budget=_parse_decimal(p.get("estimated-value-proc")),
@@ -97,6 +115,27 @@ class TEDSource:
             raw_doc_uri=_pick_link(p.get("links")),
             status=TenderStatus.OPEN if deadline > datetime.now(UTC) else TenderStatus.CLOSED,
         )
+
+
+def _notice_order(notice: dict[str, Any]) -> tuple[str, int, int]:
+    # publication date first; the number ("754313-2026" = sequence-year) breaks same-day ties
+    number = str(notice.get("publication-number") or "")
+    seq, _, year = number.partition("-")
+    return (
+        str(notice.get("publication-date") or "")[:10],
+        int(year) if year.isdigit() else 0,
+        int(seq) if seq.isdigit() else 0,
+    )
+
+
+def latest_per_procedure(notices: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Republications and corrigenda share a procedure id; keep only the newest notice."""
+    latest: dict[str, dict[str, Any]] = {}
+    for n in notices:
+        key = str(n.get("procedure-identifier") or "") or f"notice:{n.get('publication-number')}"
+        if key not in latest or _notice_order(n) > _notice_order(latest[key]):
+            latest[key] = n
+    return list(latest.values())
 
 
 _COUNTRY_PREFIX = re.compile(r"^\s*(Ελλάδα|Greece)\s*[-–—:]\s*", re.IGNORECASE)

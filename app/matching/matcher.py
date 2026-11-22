@@ -16,6 +16,8 @@ from app.vectorstore.chroma import query_tenders, semantic_scores
 
 NO_CPV_OVERLAP = "καμία επικάλυψη CPV"
 LOW_RELEVANCE = "χαμηλή συνάφεια με τις δυνατότητες"
+DEADLINE_PASSED = "η προθεσμία έχει λήξει"
+NOT_OPEN = "ο διαγωνισμός δεν είναι ανοιχτός"
 
 logger = logging.getLogger(__name__)
 
@@ -68,9 +70,9 @@ def _rule_score_and_reasons(
 
     # hard criteria
     if not _deadline_future(meta.get("deadline", "")):
-        failed.append("deadline passed")
-    if meta.get("status", "open") != "open":
-        failed.append("tender not open")
+        failed.append(DEADLINE_PASSED)
+    elif meta.get("status", "open") != "open":
+        failed.append(NOT_OPEN)
     overlap, cpv_ratio = cpv_coverage(profile.cpv_codes, _split(meta.get("cpv", "")))
     if overlap == 0:
         failed.append(NO_CPV_OVERLAP)
@@ -148,7 +150,12 @@ async def _candidate_ids(profile: CompanyProfile, query: str | None) -> list[str
     by_cpv = await find_open_tender_ids(
         cpv_candidate_filter(profile.cpv_codes), limit=settings.match_max_candidates
     )
-    by_text = [c["id"] for c in query_tenders(query, top_k=settings.match_top_k)] if query else []
+    open_only = {"deadline_ts": {"$gt": int(datetime.now(UTC).timestamp())}}
+    by_text = (
+        [c["id"] for c in query_tenders(query, top_k=settings.match_top_k, where=open_only)]
+        if query
+        else []
+    )
     return list(dict.fromkeys([*by_cpv, *by_text]))
 
 

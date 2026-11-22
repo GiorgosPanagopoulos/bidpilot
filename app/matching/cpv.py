@@ -9,6 +9,9 @@ from __future__ import annotations
 # Tender code inside a profile category is a full hit; a tender broader than
 # the profile code (profile is a niche of it) counts half.
 ANCESTOR_WEIGHT = 0.5
+# A division (30000000 "office machinery and computers") is too broad to say anything
+# about a niche profile code (30192000 office supplies); ancestors start at group level.
+MIN_ANCESTOR_DIGITS = 3
 
 
 def cpv_root(code: str) -> str:
@@ -19,16 +22,16 @@ def cpv_root(code: str) -> str:
 
 
 def cpv_ancestors(code: str) -> list[str]:
-    """Full 8-digit codes of every broader level, excluding the code itself."""
+    """Full 8-digit codes of every broader level down to group, excluding the code itself."""
     root = cpv_root(code)
-    return [root[:n].ljust(8, "0") for n in range(len(root) - 1, 1, -1)]
+    return [root[:n].ljust(8, "0") for n in range(len(root) - 1, MIN_ANCESTOR_DIGITS - 1, -1)]
 
 
 def cpv_relation(profile_code: str, tender_code: str) -> float:
     p, t = cpv_root(profile_code), cpv_root(tender_code)
     if t.startswith(p):
         return 1.0
-    if p.startswith(t):
+    if p.startswith(t) and len(t) >= MIN_ANCESTOR_DIGITS:
         return ANCESTOR_WEIGHT
     return 0.0
 

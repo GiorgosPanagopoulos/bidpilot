@@ -73,11 +73,18 @@ def upsert_tender_embedding(tender: Tender) -> None:
         "nuts": ",".join(tender.nuts),
         "budget": str(tender.budget) if tender.budget else "",
         "deadline": tender.deadline.isoformat(),
+        # numeric copy: Chroma `where` compares numbers only
+        "deadline_ts": int(tender.deadline.timestamp()),
         "status": tender.status.value,
         "description": tender.description,
         "exclusion_flags": ",".join(tender.exclusion_flags),
     }
     col.upsert(ids=[tender.id], metadatas=[meta], documents=[text])
+
+
+def delete_tender_embeddings(tender_ids: list[str]) -> None:
+    if tender_ids:
+        _get_collection().delete(ids=tender_ids)
 
 
 def query_tenders(

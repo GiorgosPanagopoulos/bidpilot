@@ -9,8 +9,8 @@ from app.core.settings import settings
 from app.ingestion.diavgeia import DiavgeiaSource
 from app.ingestion.ted import TEDSource
 from app.repositories.awards import upsert_award
-from app.repositories.tenders import upsert_tender
-from app.vectorstore.chroma import upsert_tender_embedding
+from app.repositories.tenders import delete_superseded, upsert_tender
+from app.vectorstore.chroma import delete_tender_embeddings, upsert_tender_embedding
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,7 @@ async def ingest_pipeline(since: datetime | None = None) -> int:
             tender = source.normalize(raw)
             await upsert_tender(tender)
             upsert_tender_embedding(tender)
+            delete_tender_embeddings(await delete_superseded(tender))
             count += 1
         except Exception as exc:
             logger.warning("skipping notice: %s", exc)

@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from app.matching.matcher import (
+    DEADLINE_PASSED,
     NO_CPV_OVERLAP,
     _budget_feasible,
     _cpv_overlap,
@@ -63,7 +64,7 @@ def test_rule_score_open_tender(sample_company, open_tender_meta):
 def test_rule_score_deadline_failed(sample_company, closed_tender_meta):
     _, _, eligibility = _rule_score_and_reasons(sample_company, closed_tender_meta)
     assert eligibility.passed is False
-    assert "deadline passed" in eligibility.failed_criteria
+    assert DEADLINE_PASSED in eligibility.failed_criteria
 
 
 def test_rule_score_no_cpv(sample_company, open_tender_meta):

@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from app.models.tender import Tender, TenderStatus
 from app.repositories.mongo import get_db
 
@@ -52,7 +54,21 @@ async def list_tenders(
     return results
 
 
+async def delete_superseded(tender: Tender) -> list[str]:
+    """Remove older notices of the same procedure. Returns the deleted ids."""
+    if not tender.procedure_id:
+        return []
+    col = get_db()[COLLECTION]
+    filt = {"procedure_id": tender.procedure_id, "_id": {"$ne": tender.id}}
+    ids = [doc["_id"] async for doc in col.find(filt, {"_id": 1})]
+    if ids:
+        await col.delete_many({"_id": {"$in": ids}})
+    return ids
+
+
 async def find_open_tender_ids(filt: dict, limit: int) -> list[str]:
-    query = {"$and": [{"status": TenderStatus.OPEN.value}, filt]}
+    # status is set at ingest time and goes stale; the deadline is the truth
+    now = datetime.now(UTC).isoformat()
+    query = {"$and": [{"status": TenderStatus.OPEN.value}, {"deadline": {"$gt": now}}, filt]}
     cursor = get_db()[COLLECTION].find(query, {"_id": 1}).limit(limit)
     return [doc["_id"] async for doc in cursor]

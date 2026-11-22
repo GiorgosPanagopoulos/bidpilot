@@ -1,6 +1,7 @@
 """Minimal in-memory stand-in for the Motor calls the repositories make.
 
-Supports equality and $in filters on top-level fields and the update operators the code uses.
+Supports equality, $in/$ne/$gt and $and filters on top-level fields and the update operators
+the code uses.
 """
 
 from __future__ import annotations
@@ -13,12 +14,20 @@ from pymongo import ReturnDocument
 
 
 def _field_matches(value: Any, cond: Any) -> bool:
-    if isinstance(cond, dict) and "$in" in cond:
-        return value in cond["$in"]
+    if isinstance(cond, dict) and cond and all(k.startswith("$") for k in cond):
+        ops = {
+            "$in": lambda v, a: v in a,
+            "$ne": lambda v, a: v != a,
+            "$gt": lambda v, a: v is not None and v > a,
+        }
+        return all(ops[op](value, arg) for op, arg in cond.items())
     return value == cond
 
 
 def _matches(doc: dict[str, Any], filt: dict[str, Any]) -> bool:
+    if "$and" in filt:
+        rest = {k: v for k, v in filt.items() if k != "$and"}
+        return all(_matches(doc, f) for f in filt["$and"]) and _matches(doc, rest)
     return all(_field_matches(doc.get(k), v) for k, v in filt.items())
 
 
@@ -45,6 +54,10 @@ class _Cursor:
         self._rows.sort(key=lambda d: d.get(key, 0), reverse=direction < 0)
         return self
 
+    def limit(self, n: int) -> _Cursor:
+        self._rows = self._rows[:n]
+        return self
+
     def __aiter__(self):
         self._it = iter(self._rows)
         return self
@@ -67,7 +80,7 @@ class FakeCollection:
         doc = self._find(filt)
         return copy.deepcopy(doc) if doc else None
 
-    def find(self, filt: dict[str, Any] | None = None) -> _Cursor:
+    def find(self, filt: dict[str, Any] | None = None, projection: Any = None) -> _Cursor:
         return _Cursor([d for d in self.docs if _matches(d, filt or {})])
 
     async def insert_one(self, doc: dict[str, Any]) -> None:

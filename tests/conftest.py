@@ -57,6 +57,8 @@ def ted_notice_payload() -> dict:
     deadline = (datetime.now(UTC) + timedelta(days=30)).strftime("%Y-%m-%d") + "+02:00"
     return {
         "publication-number": "756583-2026",
+        "publication-date": "2026-11-05+01:00",
+        "procedure-identifier": "0a1b2c3d-0000-4000-8000-000000000001",
         "notice-title": {
             "eng": "Greece - Boat scale models",
             "ell": "Ελλάδα - Μοντέλα θαλάσσιων σκαφών",

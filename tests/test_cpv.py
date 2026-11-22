@@ -15,8 +15,9 @@ def test_cpv_root_strips_level_zeros_and_check_digit():
 
 
 def test_cpv_ancestors():
-    assert cpv_ancestors("80533100") == ["80533000", "80530000", "80500000", "80000000"]
+    assert cpv_ancestors("80533100") == ["80533000", "80530000", "80500000"]
     assert cpv_ancestors("72000000") == []
+    assert cpv_ancestors("72200000") == []
 
 
 def test_cpv_relation_descendant_full_ancestor_half_sibling_none():
@@ -25,6 +26,13 @@ def test_cpv_relation_descendant_full_ancestor_half_sibling_none():
     assert cpv_relation("72262000", "72200000") == 0.5
     assert cpv_relation("72262000", "72212000") == 0.0
     assert cpv_relation("48000000", "45000000") == 0.0
+
+
+def test_division_is_too_broad_to_be_an_ancestor_hit():
+    # office supplies supplier vs a "30000000 office machinery and computers" tender
+    assert cpv_relation("30192000", "30000000") == 0.0
+    assert cpv_relation("30192000", "30100000") == 0.5
+    assert cpv_relation("30000000", "30192000") == 1.0
 
 
 def test_cpv_coverage_is_share_of_tender_scope():
