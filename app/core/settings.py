@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     match_max_candidates: int = Field(300, alias="MATCH_MAX_CANDIDATES")
     # soft warning when the tender reads unlike the capacity tags
     semantic_warn_below: float = Field(0.40, alias="SEMANTIC_WARN_BELOW")
+    # share of the tender's CPV codes the profile must cover; one stray code in a large
+    # unrelated tender (1 of 15 in a food supply) is not a fit
+    min_cpv_coverage: float = Field(0.15, alias="MIN_CPV_COVERAGE")
 
     # multilingual ONNX model via fastembed; changing it needs scripts/reindex_tenders.py
     embedding_model: str = Field(

@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from app.matching.matcher import (
     DEADLINE_PASSED,
+    LOW_CPV_COVERAGE,
     NO_CPV_OVERLAP,
     _budget_feasible,
     _cpv_overlap,
@@ -72,3 +73,18 @@ def test_rule_score_no_cpv(sample_company, open_tender_meta):
     _, _, eligibility = _rule_score_and_reasons(sample_company, meta)
     assert eligibility.passed is False
     assert NO_CPV_OVERLAP in eligibility.failed_criteria
+
+
+def test_rule_score_low_cpv_coverage_fails(sample_company, open_tender_meta):
+    # one related code among ten (food supply with a stray stationery line)
+    meta = {**open_tender_meta, "cpv": ",".join(["72000000"] + [f"1500000{i}" for i in range(9)])}
+    _, _, eligibility = _rule_score_and_reasons(sample_company, meta)
+    assert eligibility.passed is False
+    assert any(c.startswith(LOW_CPV_COVERAGE) for c in eligibility.failed_criteria)
+    assert NO_CPV_OVERLAP not in eligibility.failed_criteria
+
+
+def test_rule_score_coverage_at_threshold_passes(sample_company, open_tender_meta):
+    meta = {**open_tender_meta, "cpv": "72000000,15000000,15100000,15200000,15300000"}
+    _, _, eligibility = _rule_score_and_reasons(sample_company, meta)
+    assert eligibility.passed is True

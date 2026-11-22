@@ -1,3 +1,3 @@
 min_turnover_ratio: 1.0
 min_lead_days: 3
-rule_version: "1.2.0"
+rule_version: "1.3.0"

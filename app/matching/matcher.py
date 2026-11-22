@@ -15,6 +15,7 @@ from app.repositories.tenders import find_open_tender_ids
 from app.vectorstore.chroma import query_tenders, semantic_scores
 
 NO_CPV_OVERLAP = "καμία επικάλυψη CPV"
+LOW_CPV_COVERAGE = "μικρή επικάλυψη CPV"
 LOW_RELEVANCE = "χαμηλή συνάφεια με τις δυνατότητες"
 DEADLINE_PASSED = "η προθεσμία έχει λήξει"
 NOT_OPEN = "ο διαγωνισμός δεν είναι ανοιχτός"
@@ -76,6 +77,8 @@ def _rule_score_and_reasons(
     overlap, cpv_ratio = cpv_coverage(profile.cpv_codes, _split(meta.get("cpv", "")))
     if overlap == 0:
         failed.append(NO_CPV_OVERLAP)
+    elif cpv_ratio < settings.min_cpv_coverage:
+        failed.append(f"{LOW_CPV_COVERAGE} ({cpv_ratio:.0%} του αντικειμένου)")
 
     passed = len(failed) == 0
 
