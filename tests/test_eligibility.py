@@ -57,7 +57,7 @@ def test_exclusion_flag_hard_fail(default_engine):
     tender = _tender(exclusion_flags=["sanctions", "fraud"])
     result = default_engine.check(company, tender)
     assert result.passed is False
-    assert any("exclusion flag" in c for c in result.failed_criteria)
+    assert any("αποκλεισμού" in c for c in result.failed_criteria)
 
 
 def test_financial_hard_fail(default_engine):
@@ -65,7 +65,7 @@ def test_financial_hard_fail(default_engine):
     tender = _tender(budget=Decimal("2000000"))
     result = default_engine.check(company, tender)
     assert result.passed is False
-    assert any("annual turnover" in c for c in result.failed_criteria)
+    assert any("κύκλος εργασιών" in c for c in result.failed_criteria)
 
 
 def test_deadline_hard_fail(default_engine):
@@ -73,7 +73,7 @@ def test_deadline_hard_fail(default_engine):
     tender = _tender(deadline=datetime.now(UTC) + timedelta(days=1))
     result = default_engine.check(company, tender)
     assert result.passed is False
-    assert any("lead window" in c for c in result.failed_criteria)
+    assert any("ημέρες" in c for c in result.failed_criteria)
 
 
 def test_technical_soft_warning(default_engine):
@@ -81,7 +81,7 @@ def test_technical_soft_warning(default_engine):
     tender = _tender(description="basic civil engineering work required")
     result = default_engine.check(company, tender)
     assert result.passed is True
-    assert any("technical coverage" in w for w in result.warnings)
+    assert any("τεχνική κάλυψη" in w for w in result.warnings)
 
 
 def test_all_pass(default_engine):
@@ -111,7 +111,7 @@ def test_hot_reload(tmp_path: Path):
     tender = _tender(description="civil engineering work only")
 
     result_before = eng.check(company, tender)
-    assert any("technical coverage" in w for w in result_before.warnings), (
+    assert any("τεχνική κάλυψη" in w for w in result_before.warnings), (
         "expected warning with 0.9 threshold"
     )
 

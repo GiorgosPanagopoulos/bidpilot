@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from app.matching.matcher import (
+    NO_CPV_OVERLAP,
     _budget_feasible,
     _cpv_overlap,
     _deadline_future,
@@ -69,4 +70,4 @@ def test_rule_score_no_cpv(sample_company, open_tender_meta):
     meta = {**open_tender_meta, "cpv": "99999999"}
     _, _, eligibility = _rule_score_and_reasons(sample_company, meta)
     assert eligibility.passed is False
-    assert "no CPV overlap" in eligibility.failed_criteria
+    assert NO_CPV_OVERLAP in eligibility.failed_criteria

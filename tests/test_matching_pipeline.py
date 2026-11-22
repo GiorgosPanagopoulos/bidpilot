@@ -134,4 +134,4 @@ async def test_run_matching_includes_cpv_candidates_outside_semantic_top_k(mem_c
     assert it.eligibility.passed
     assert it.semantic_score > 0.5
     assert it.rule_score == pytest.approx(1.0)
-    assert "no CPV overlap" in by_id["road"].eligibility.failed_criteria
+    assert matcher.NO_CPV_OVERLAP in by_id["road"].eligibility.failed_criteria

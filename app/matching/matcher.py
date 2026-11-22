@@ -14,6 +14,8 @@ from app.models.tender import Tender, TenderStatus
 from app.repositories.tenders import find_open_tender_ids
 from app.vectorstore.chroma import query_tenders, semantic_scores
 
+NO_CPV_OVERLAP = "καμία επικάλυψη CPV"
+
 logger = logging.getLogger(__name__)
 
 
@@ -70,7 +72,7 @@ def _rule_score_and_reasons(
         failed.append("tender not open")
     overlap, cpv_ratio = cpv_coverage(profile.cpv_codes, _split(meta.get("cpv", "")))
     if overlap == 0:
-        failed.append("no CPV overlap")
+        failed.append(NO_CPV_OVERLAP)
 
     passed = len(failed) == 0
 
@@ -79,14 +81,15 @@ def _rule_score_and_reasons(
 
     score += 0.5 * cpv_ratio
     if cpv_ratio > 0:
-        reasons.append(f"CPV overlap {overlap} code(s) ({cpv_ratio:.0%} of tender scope)")
+        codes = "κοινός κωδικός" if overlap == 1 else "κοινοί κωδικοί"
+        reasons.append(f"{overlap} {codes} CPV ({cpv_ratio:.0%} του αντικειμένου)")
 
     nuts_hit = _nuts_match(profile.regions, meta.get("nuts", ""))
     score += 0.3 * (1.0 if nuts_hit else 0.0)
     if nuts_hit:
-        reasons.append("NUTS region match")
+        reasons.append("ίδια περιφέρεια (NUTS)")
     else:
-        warnings.append("no NUTS region overlap")
+        warnings.append("εκτός περιφερειών δραστηριότητας")
 
     feasible = _budget_feasible(
         meta.get("budget", ""),
@@ -95,9 +98,9 @@ def _rule_score_and_reasons(
     )
     score += 0.2 * (1.0 if feasible else 0.0)
     if feasible:
-        reasons.append("budget within capacity")
+        reasons.append("προϋπολογισμός εντός δυνατοτήτων")
     else:
-        warnings.append("budget may exceed capacity")
+        warnings.append("ο προϋπολογισμός ίσως ξεπερνά τις δυνατότητες")
 
     eligibility = EligibilityCheck(passed=passed, failed_criteria=failed, warnings=warnings)
     return score, reasons, eligibility

@@ -17,7 +17,7 @@ from app.services.demo_quota import consume_draft_quota, refund_draft_quota
 router = APIRouter(prefix="/drafts", tags=["drafts"])
 
 _REVIEW_NOTICE = (
-    "This is decision-support output. Mandatory human review is required before any submission."
+    "Πρόκειται για υποστήριξη απόφασης. Απαιτείται έλεγχος από άνθρωπο πριν από κάθε υποβολή."
 )
 
 

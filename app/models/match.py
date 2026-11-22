@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field
 
+from app.models.tender import Tender
+
 
 class EligibilityCheck(BaseModel):
     passed: bool
@@ -16,3 +18,9 @@ class MatchResult(BaseModel):
     rule_score: float
     reasons: list[str] = Field(default_factory=list)
     eligibility: EligibilityCheck
+
+
+class MatchView(MatchResult):
+    """Match as served to the UI, with the tender it points to."""
+
+    tender: Tender | None = None

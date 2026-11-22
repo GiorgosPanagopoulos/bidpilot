@@ -1,6 +1,6 @@
 """Minimal in-memory stand-in for the Motor calls the repositories make.
 
-Supports equality filters on top-level fields and the update operators the code uses.
+Supports equality and $in filters on top-level fields and the update operators the code uses.
 """
 
 from __future__ import annotations
@@ -12,8 +12,14 @@ import bson
 from pymongo import ReturnDocument
 
 
+def _field_matches(value: Any, cond: Any) -> bool:
+    if isinstance(cond, dict) and "$in" in cond:
+        return value in cond["$in"]
+    return value == cond
+
+
 def _matches(doc: dict[str, Any], filt: dict[str, Any]) -> bool:
-    return all(doc.get(k) == v for k, v in filt.items())
+    return all(_field_matches(doc.get(k), v) for k, v in filt.items())
 
 
 def _apply_update(doc: dict[str, Any], update: dict[str, Any], inserting: bool) -> None:

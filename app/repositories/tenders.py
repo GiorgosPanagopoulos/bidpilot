@@ -12,6 +12,17 @@ async def get_tender(tender_id: str) -> Tender | None:
     return Tender(**doc)
 
 
+async def get_tenders_by_ids(tender_ids: list[str]) -> dict[str, Tender]:
+    if not tender_ids:
+        return {}
+    cursor = get_db()[COLLECTION].find({"_id": {"$in": tender_ids}})
+    found: dict[str, Tender] = {}
+    async for doc in cursor:
+        doc["id"] = doc.pop("_id")
+        found[doc["id"]] = Tender(**doc)
+    return found
+
+
 async def upsert_tender(tender: Tender) -> Tender:
     doc = tender.model_dump()
     doc["_id"] = doc.pop("id")

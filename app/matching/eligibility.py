@@ -24,6 +24,11 @@ _DEFAULTS: dict[str, Any] = {
 }
 
 
+def _eur(amount: Decimal) -> str:
+    """Greek money format: 2.500.000 €."""
+    return f"{amount:,.0f}".replace(",", ".") + " €"
+
+
 class EligibilityEngine:
     def __init__(self, config_path: Path = _DEFAULT_CONFIG_PATH) -> None:
         self._config_path = config_path
@@ -51,7 +56,7 @@ class EligibilityEngine:
         # EXCLUSION (hard)
         flag_overlap = set(company.exclusion_flags) & set(tender.exclusion_flags)
         if flag_overlap:
-            failed.append(f"exclusion flag overlap: {', '.join(sorted(flag_overlap))}")
+            failed.append(f"κοινό κριτήριο αποκλεισμού: {', '.join(sorted(flag_overlap))}")
 
         # FINANCIAL (hard)
         if tender.budget is not None:
@@ -59,7 +64,8 @@ class EligibilityEngine:
             required = tender.budget * ratio
             if company.annual_turnover < required:
                 failed.append(
-                    f"annual turnover {company.annual_turnover} below required {required}"
+                    f"κύκλος εργασιών {_eur(company.annual_turnover)} κάτω από το απαιτούμενο "
+                    f"{_eur(required)}"
                 )
 
         # DEADLINE (hard)
@@ -69,7 +75,7 @@ class EligibilityEngine:
             deadline = deadline.replace(tzinfo=UTC)
         cutoff = datetime.now(UTC) + timedelta(days=min_lead_days)
         if deadline <= cutoff:
-            failed.append(f"deadline {deadline.date()} within {min_lead_days}-day lead window")
+            failed.append(f"προθεσμία {deadline:%d/%m/%Y}, λιγότερο από {min_lead_days} ημέρες")
 
         # TECHNICAL (soft)
         threshold: float = float(self._config["technical_coverage_threshold"])
@@ -78,9 +84,7 @@ class EligibilityEngine:
             matched = [tag for tag in company.capacity_tags if tag.lower() in description_lower]
             coverage = len(matched) / len(company.capacity_tags)
             if coverage < threshold:
-                warnings.append(
-                    f"technical coverage {coverage:.0%} below {threshold:.0%} threshold"
-                )
+                warnings.append(f"τεχνική κάλυψη {coverage:.0%} κάτω από το όριο {threshold:.0%}")
 
         return EligibilityCheck(
             passed=len(failed) == 0,
