@@ -88,7 +88,7 @@ class TEDSource:
         return Tender(
             id=f"ted-{notice_id}",
             source="TED",
-            title=_pick_lang(p.get("notice-title")) or "Untitled",
+            title=clean_title(_pick_lang(p.get("notice-title")) or "Untitled"),
             cpv_codes=_unique(_as_list(p.get("classification-cpv"))),
             budget=_parse_decimal(p.get("estimated-value-proc")),
             deadline=deadline,
@@ -97,6 +97,14 @@ class TEDSource:
             raw_doc_uri=_pick_link(p.get("links")),
             status=TenderStatus.OPEN if deadline > datetime.now(UTC) else TenderStatus.CLOSED,
         )
+
+
+_COUNTRY_PREFIX = re.compile(r"^\s*(Ελλάδα|Greece)\s*[-–—:]\s*", re.IGNORECASE)
+
+
+def clean_title(title: str) -> str:
+    """TED prefixes every title with the country, noise when all tenders are Greek."""
+    return _COUNTRY_PREFIX.sub("", title, count=1).strip() or title
 
 
 def _as_list(value: object) -> list[str]:

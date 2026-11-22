@@ -8,6 +8,7 @@ from typing import Any
 
 import yaml
 
+from app.matching.text import phrase_in, words
 from app.models.company import CompanyProfile
 from app.models.match import EligibilityCheck
 from app.models.tender import Tender
@@ -79,9 +80,10 @@ class EligibilityEngine:
 
         # TECHNICAL (soft)
         threshold: float = float(self._config["technical_coverage_threshold"])
-        if company.capacity_tags:
-            description_lower = tender.description.lower()
-            matched = [tag for tag in company.capacity_tags if tag.lower() in description_lower]
+        text_words = words(f"{tender.title} {tender.description}")
+        # no tags or no text means nothing to judge, not low coverage
+        if company.capacity_tags and text_words:
+            matched = [tag for tag in company.capacity_tags if phrase_in(tag, text_words)]
             coverage = len(matched) / len(company.capacity_tags)
             if coverage < threshold:
                 warnings.append(f"τεχνική κάλυψη {coverage:.0%} κάτω από το όριο {threshold:.0%}")

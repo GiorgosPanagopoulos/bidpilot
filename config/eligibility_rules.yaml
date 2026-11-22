@@ -1,4 +1,6 @@
 min_turnover_ratio: 1.0
 min_lead_days: 3
-technical_coverage_threshold: 0.5
-rule_version: "1.0.0"
+# share of the company's capacity tags the tender text must mention;
+# a supplier lists all its skills, a tender asks for one or two
+technical_coverage_threshold: 0.1
+rule_version: "1.1.0"

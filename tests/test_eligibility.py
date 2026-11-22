@@ -126,3 +126,22 @@ def test_hot_reload(tmp_path: Path):
     result_after = eng.check(company, tender)
     assert result_after.warnings == [], "expected no warning with 0.1 threshold"
     assert result_after.rule_version == "1.1.0"
+
+
+def test_one_inflected_tag_in_title_is_enough(tmp_path: Path):
+    cfg = tmp_path / "rules.yaml"
+    cfg.write_text(
+        "min_turnover_ratio: 1.0\nmin_lead_days: 3\n"
+        'technical_coverage_threshold: 0.1\nrule_version: "1.1.0"\n'
+    )
+    eng = EligibilityEngine(config_path=cfg)
+    company = _company(
+        capacity_tags=["ανάπτυξη λογισμικού", "ψηφιακός μετασχηματισμός", "εκπαίδευση", "cloud"]
+    )
+    tender = _tender(title="Υπηρεσίες ανάπτυξης λογισμικού για τον Δήμο", description="")
+    assert eng.check(company, tender).warnings == []
+
+
+def test_no_text_means_no_coverage_warning(default_engine):
+    company = _company(capacity_tags=["ανάπτυξη λογισμικού"])
+    assert default_engine.check(company, _tender(title="", description="")).warnings == []

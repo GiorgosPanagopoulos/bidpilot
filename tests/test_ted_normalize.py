@@ -20,7 +20,7 @@ def test_normalize_live_shape(ted_source, ted_notice_payload):
 
     assert tender.id == "ted-756583-2026"
     assert tender.source == "TED"
-    assert tender.title == "Ελλάδα - Μοντέλα θαλάσσιων σκαφών"
+    assert tender.title == "Μοντέλα θαλάσσιων σκαφών"
     assert tender.description == "Μουσείο Εναλίων Αρχαιοτήτων"
     assert tender.cpv_codes == ["34999420", "92311000"]
     assert tender.nuts == ["EL307"]
