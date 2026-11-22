@@ -1,99 +1,162 @@
-import { useEffect } from "react";
+import { useEffect, type FormEvent, type ReactNode } from "react";
 import { PricingChart } from "../components/analytics/PricingChart";
 import { TrendsChart } from "../components/analytics/TrendsChart";
 import { WinRatesChart } from "../components/analytics/WinRatesChart";
+import { ErrorAlert } from "../components/ui/Alert";
 import { Skeleton } from "../components/ui/Skeleton";
+import { btnPrimary, card, input, label, sectionTitle } from "../components/ui/styles";
 import { useAnalyticsStore } from "../store/analyticsStore";
 
-const INTERVALS = ["month", "quarter", "year"] as const;
+const INTERVALS = [
+  { value: "month", text: "Μήνας", per: "μήνα" },
+  { value: "quarter", text: "Τρίμηνο", per: "τρίμηνο" },
+  { value: "year", text: "Έτος", per: "έτος" },
+] as const;
+
+function Panel({
+  title,
+  className = "",
+  children,
+}: {
+  title: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={`${card} p-5 ${className}`}>
+      <h2 className={`${sectionTitle} mb-4`}>{title}</h2>
+      {children}
+    </section>
+  );
+}
 
 export function AnalyticsPage() {
-  const { cpv, authority, from, to, interval, pricing, winRates, trends, isLoading, error, setFilter, fetchAll } =
-    useAnalyticsStore();
+  const {
+    cpv,
+    authority,
+    from,
+    to,
+    interval,
+    pricing,
+    winRates,
+    trends,
+    isLoading,
+    error,
+    setFilter,
+    fetchAll,
+  } = useAnalyticsStore();
 
   useEffect(() => {
-    fetchAll();
+    void fetchAll();
   }, [fetchAll]);
 
-  function applyFilters(e: React.FormEvent) {
+  function applyFilters(e: FormEvent) {
     e.preventDefault();
-    fetchAll();
+    void fetchAll();
   }
 
+  const per = INTERVALS.find((i) => i.value === interval)?.per ?? interval;
+
   return (
-    <div className="p-6">
-      <h1 className="mb-6 text-lg font-semibold text-[#e8eaed]">Award Analytics</h1>
+    <div>
+      <h1 className="text-xl font-semibold tracking-tight text-ink">Αναλύσεις κατακυρώσεων</h1>
+      <p className="mt-0.5 text-sm text-muted">
+        Τιμές, νικητές και τάσεις από κατακυρωμένους διαγωνισμούς.
+      </p>
 
-      {/* Filters */}
-      <form onSubmit={applyFilters} className="mb-6 flex flex-wrap items-end gap-3">
-        {(
-          [
-            ["cpv", "CPV code", cpv],
-            ["authority", "Contracting authority", authority],
-            ["from", "From date", from],
-            ["to", "To date", to],
-          ] as const
-        ).map(([key, label, val]) => (
-          <div key={key}>
-            <label className="mb-1 block text-xs text-[#8b93a0]">{label}</label>
-            <input
-              type="text"
-              value={val}
-              onChange={(e) => setFilter(key, e.target.value)}
-              className="rounded-md border border-[#1e2530] bg-[#161a22] px-3 py-1.5 text-sm text-[#e8eaed] outline-none focus:border-[#c9a84c]/50"
-            />
-          </div>
-        ))}
-
+      <form
+        onSubmit={applyFilters}
+        className={`${card} mt-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1.4fr_auto_auto_auto_auto] lg:items-end`}
+      >
         <div>
-          <label className="mb-1 block text-xs text-[#8b93a0]">Interval</label>
+          <label htmlFor="a-cpv" className={label}>
+            CPV
+          </label>
+          <input
+            id="a-cpv"
+            value={cpv}
+            onChange={(e) => setFilter("cpv", e.target.value)}
+            placeholder="72000000"
+            className={`${input} font-mono`}
+          />
+        </div>
+        <div>
+          <label htmlFor="a-auth" className={label}>
+            Αναθέτουσα αρχή
+          </label>
+          <input
+            id="a-auth"
+            value={authority}
+            onChange={(e) => setFilter("authority", e.target.value)}
+            className={input}
+          />
+        </div>
+        <div>
+          <label htmlFor="a-from" className={label}>
+            Από
+          </label>
+          <input
+            id="a-from"
+            type="date"
+            value={from}
+            onChange={(e) => setFilter("from", e.target.value)}
+            className={input}
+          />
+        </div>
+        <div>
+          <label htmlFor="a-to" className={label}>
+            Έως
+          </label>
+          <input
+            id="a-to"
+            type="date"
+            value={to}
+            onChange={(e) => setFilter("to", e.target.value)}
+            className={input}
+          />
+        </div>
+        <div>
+          <label htmlFor="a-int" className={label}>
+            Ανά
+          </label>
           <select
+            id="a-int"
             value={interval}
             onChange={(e) => setFilter("interval", e.target.value as typeof interval)}
-            className="rounded-md border border-[#1e2530] bg-[#161a22] px-3 py-1.5 text-sm text-[#e8eaed]"
+            className={input}
           >
             {INTERVALS.map((i) => (
-              <option key={i} value={i}>
-                {i.charAt(0).toUpperCase() + i.slice(1)}
+              <option key={i.value} value={i.value}>
+                {i.text}
               </option>
             ))}
           </select>
         </div>
-
-        <button
-          type="submit"
-          className="rounded-md bg-[#c9a84c] px-4 py-2 text-sm font-medium text-[#0f1117] hover:bg-[#a07c34] transition-colors"
-        >
-          Apply
+        <button type="submit" disabled={isLoading} className={btnPrimary}>
+          Εφαρμογή
         </button>
       </form>
 
       {error && (
-        <div className="mb-4 rounded-md border border-red-800 bg-red-900/10 p-3 text-sm text-red-400">
-          {error}
+        <div className="mt-4">
+          <ErrorAlert>{error}</ErrorAlert>
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Pricing */}
-        <div className="rounded-lg border border-[#1e2530] bg-[#161a22] p-4">
-          <h2 className="mb-4 text-sm font-semibold text-[#e8eaed]">Pricing Statistics</h2>
-          {isLoading ? <Skeleton className="h-48 w-full" /> : pricing ? <PricingChart stats={pricing} /> : null}
-        </div>
-
-        {/* Win rates */}
-        <div className="rounded-lg border border-[#1e2530] bg-[#161a22] p-4">
-          <h2 className="mb-4 text-sm font-semibold text-[#e8eaed]">Supplier Win Rates</h2>
-          {isLoading ? <Skeleton className="h-48 w-full" /> : <WinRatesChart rates={winRates} />}
-        </div>
-
-        {/* Trends — full width */}
-        <div className="rounded-lg border border-[#1e2530] bg-[#161a22] p-4 lg:col-span-2">
-          <h2 className="mb-4 text-sm font-semibold text-[#e8eaed]">
-            Award Trends ({interval})
-          </h2>
-          {isLoading ? <Skeleton className="h-48 w-full" /> : <TrendsChart series={trends} />}
-        </div>
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        <Panel title="Τιμές κατακύρωσης">
+          {isLoading ? (
+            <Skeleton className="h-56 w-full" />
+          ) : pricing ? (
+            <PricingChart stats={pricing} />
+          ) : null}
+        </Panel>
+        <Panel title="Συχνότεροι ανάδοχοι">
+          {isLoading ? <Skeleton className="h-56 w-full" /> : <WinRatesChart rates={winRates} />}
+        </Panel>
+        <Panel title={`Κατακυρώσεις ανά ${per}`} className="lg:col-span-2">
+          {isLoading ? <Skeleton className="h-56 w-full" /> : <TrendsChart series={trends} />}
+        </Panel>
       </div>
     </div>
   );

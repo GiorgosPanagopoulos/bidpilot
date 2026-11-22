@@ -1,37 +1,44 @@
+import { pct } from "../../lib/format";
+
 interface ScoreBreakdownProps {
   semanticScore: number;
   ruleScore: number;
   finalScore: number;
 }
 
-function Bar({ label, value }: { label: string; value: number }) {
-  const pct = Math.round(value * 100);
+function Bar({ label, value, testId }: { label: string; value: number; testId: string }) {
+  const p = pct(value);
   return (
-    <div className="flex items-center gap-2 text-xs">
-      <span className="w-16 shrink-0 text-[#8b93a0]">{label}</span>
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#1e2530]">
+    <div className="grid grid-cols-[88px_1fr_32px] items-center gap-2 text-xs">
+      <span className="text-muted">{label}</span>
+      <div className="h-1.5 overflow-hidden rounded-full bg-sunken">
         <div
-          className="h-full rounded-full bg-[#c9a84c]"
-          style={{ width: `${pct}%` }}
-          data-testid={`bar-${label.toLowerCase().replace(/\s+/g, "-")}`}
+          className="h-full rounded-full bg-accent/70"
+          style={{ width: `${p}%` }}
+          data-testid={testId}
         />
       </div>
-      <span className="w-8 text-right text-[#8b93a0]">{pct}%</span>
+      <span className="text-right font-mono tabular text-ink-2">{p}</span>
     </div>
   );
 }
 
 export function ScoreBreakdown({ semanticScore, ruleScore, finalScore }: ScoreBreakdownProps) {
+  const score = pct(finalScore);
   return (
-    <div className="space-y-1.5" data-testid="score-breakdown">
-      <div className="mb-1 flex items-baseline gap-2">
-        <span className="text-lg font-bold text-[#c9a84c]">
-          {Math.round(finalScore * 100)}
+    <div className="space-y-2" data-testid="score-breakdown">
+      <div className="flex items-baseline gap-1.5">
+        <span
+          className={`font-mono text-[28px] font-semibold leading-none tabular ${
+            score >= 60 ? "text-accent" : "text-ink"
+          }`}
+        >
+          {score}
         </span>
-        <span className="text-xs text-[#8b93a0]">final score</span>
+        <span className="text-xs text-muted">/ 100</span>
       </div>
-      <Bar label="Semantic" value={semanticScore} />
-      <Bar label="Rule" value={ruleScore} />
+      <Bar label="Σημασιολογικό" value={semanticScore} testId="bar-semantic" />
+      <Bar label="Κανόνες" value={ruleScore} testId="bar-rule" />
     </div>
   );
 }

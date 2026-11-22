@@ -4,6 +4,8 @@ import { companiesApi } from "../api/companies";
 import type { TokenResponse } from "../api/types";
 import { useAuthStore } from "../store/authStore";
 import { useCompanyStore } from "../store/companyStore";
+import { useDraftStore } from "../store/draftStore";
+import { useFeedStore } from "../store/feedStore";
 
 /** Keeps the cached company profile in step with the company in the token. */
 export function useCompanyBootstrap() {
@@ -24,6 +26,12 @@ export function useCompanyBootstrap() {
   }, [user, profile?.id, setCompany, clearCompany]);
 }
 
+// Results and the open tender belong to one session's company.
+function clearWorkspace() {
+  useFeedStore.getState().reset();
+  useDraftStore.getState().reset();
+}
+
 export function useSessionActions() {
   const setSession = useAuthStore((s) => s.setSession);
   const clearSession = useAuthStore((s) => s.logout);
@@ -32,6 +40,7 @@ export function useSessionActions() {
   const start = useCallback(
     (res: TokenResponse) => {
       clearCompany();
+      clearWorkspace();
       setSession(res);
     },
     [clearCompany, setSession],
@@ -40,6 +49,7 @@ export function useSessionActions() {
   const logout = useCallback(() => {
     clearSession();
     clearCompany();
+    clearWorkspace();
   }, [clearSession, clearCompany]);
 
   return { start, logout };

@@ -1,5 +1,5 @@
-import { useState } from "react";
 import { BookOpen } from "lucide-react";
+import { useState } from "react";
 
 interface CitationChipProps {
   locator: string;
@@ -13,17 +13,17 @@ export function CitationChip({ locator, snippet }: CitationChipProps) {
     <span className="relative inline-block">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1 rounded border border-[#c9a84c]/30 bg-[#c9a84c]/10 px-1.5 py-0.5 text-xs font-mono text-[#c9a84c] hover:bg-[#c9a84c]/20 transition-colors"
+        className="inline-flex items-center gap-1 rounded-md border border-accent/25 bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] text-accent-ink transition-colors hover:border-accent/50"
         aria-expanded={open}
-        aria-label={`Citation ${locator}`}
+        aria-label={`Παραπομπή ${locator}`}
       >
         <BookOpen size={10} />
         {locator}
       </button>
       {open && (
-        <div className="absolute bottom-full left-0 z-20 mb-1 w-72 rounded-lg border border-[#c9a84c]/20 bg-[#161a22] p-3 text-xs text-[#8b93a0] shadow-xl">
-          <p className="mb-1 font-medium text-[#c9a84c]">{locator}</p>
-          <p className="leading-relaxed">{snippet}</p>
+        <div className="absolute left-0 top-full z-20 mt-1 w-80 rounded-lg border border-line bg-surface p-3 text-xs shadow-lg">
+          <p className="mb-1 font-mono font-medium text-accent-ink">{locator}</p>
+          <p className="leading-relaxed text-ink-2">{snippet}</p>
         </div>
       )}
     </span>

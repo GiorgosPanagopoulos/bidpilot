@@ -1,82 +1,76 @@
-import { ChevronDown, ChevronUp, Terminal, Wrench } from "lucide-react";
+import { ChevronDown, Terminal } from "lucide-react";
 import { useState } from "react";
 import type { TraceStep } from "../../api/types";
 
-interface StepCardProps {
-  step: TraceStep;
-  index: number;
-}
-
-function StepCard({ step, index }: StepCardProps) {
+function StepCard({ step, index }: { step: TraceStep; index: number }) {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="rounded-md border border-[#1e2530] bg-[#0f1117]">
+    <li className="rounded-lg border border-line">
       <button
-        className="flex w-full items-center gap-2 p-3 text-left"
+        className="flex w-full items-center gap-2.5 px-3 py-2 text-left"
         onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
       >
-        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1e2530] text-xs text-[#8b93a0]">
-          {index + 1}
+        <span className="font-mono text-[11px] text-faint tabular">
+          {String(index + 1).padStart(2, "0")}
         </span>
-        <Wrench size={12} className="shrink-0 text-[#c9a84c]" />
-        <span className="text-xs font-medium text-[#e8eaed]">{step.action}</span>
-        <span className="ml-auto shrink-0">
-          {open ? <ChevronUp size={12} className="text-[#8b93a0]" /> : <ChevronDown size={12} className="text-[#8b93a0]" />}
-        </span>
+        <span className="font-mono text-xs text-ink">{step.action}</span>
+        <ChevronDown
+          size={13}
+          className={`ml-auto text-muted transition-transform ${open ? "rotate-180" : ""}`}
+        />
       </button>
       {open && (
-        <div className="space-y-2 border-t border-[#1e2530] p-3 text-xs">
+        <div className="space-y-2.5 border-t border-line p-3 text-xs">
           {step.thought && (
             <div>
-              <p className="mb-1 font-medium text-[#8b93a0]">Thought</p>
-              <p className="text-[#8b93a0] leading-relaxed">{step.thought}</p>
+              <p className="mb-1 font-medium text-muted">Σκέψη</p>
+              <p className="leading-relaxed text-ink-2">{step.thought}</p>
             </div>
           )}
           <div>
-            <p className="mb-1 font-medium text-[#8b93a0]">Input</p>
-            <pre className="overflow-x-auto rounded bg-[#161a22] p-2 text-[#e8eaed]">
+            <p className="mb-1 font-medium text-muted">Είσοδος</p>
+            <pre className="overflow-x-auto rounded-md bg-sunken p-2 font-mono text-ink-2">
               {step.action_input}
             </pre>
           </div>
           <div>
-            <p className="mb-1 font-medium text-[#8b93a0]">Observation</p>
-            <pre className="overflow-x-auto rounded bg-[#161a22] p-2 text-[#e8eaed] max-h-32">
+            <p className="mb-1 font-medium text-muted">Αποτέλεσμα</p>
+            <pre className="max-h-40 overflow-auto rounded-md bg-sunken p-2 font-mono text-ink-2">
               {step.observation}
             </pre>
           </div>
         </div>
       )}
-    </div>
+    </li>
   );
 }
 
-interface TracePanelProps {
-  steps: TraceStep[];
-}
-
-export function TracePanel({ steps }: TracePanelProps) {
+export function TracePanel({ steps }: { steps: TraceStep[] }) {
   const [panelOpen, setPanelOpen] = useState(false);
 
   return (
-    <div className="rounded-lg border border-[#1e2530] bg-[#161a22]">
+    <div className="rounded-xl border border-line bg-surface">
       <button
-        className="flex w-full items-center gap-2 p-4"
+        className="flex w-full items-center gap-2 px-4 py-3"
         onClick={() => setPanelOpen((v) => !v)}
+        aria-expanded={panelOpen}
       >
-        <Terminal size={14} className="text-[#8b93a0]" />
-        <span className="text-sm font-medium text-[#e8eaed]">ReAct trace</span>
-        <span className="ml-1 text-xs text-[#8b93a0]">({steps.length} steps)</span>
-        <span className="ml-auto">
-          {panelOpen ? <ChevronUp size={14} className="text-[#8b93a0]" /> : <ChevronDown size={14} className="text-[#8b93a0]" />}
-        </span>
+        <Terminal size={14} className="text-muted" />
+        <span className="text-sm font-medium text-ink">Βήματα του agent</span>
+        <span className="font-mono text-xs text-faint tabular">{steps.length}</span>
+        <ChevronDown
+          size={15}
+          className={`ml-auto text-muted transition-transform ${panelOpen ? "rotate-180" : ""}`}
+        />
       </button>
       {panelOpen && (
-        <div className="space-y-2 border-t border-[#1e2530] p-4">
+        <ol className="space-y-2 border-t border-line p-4">
           {steps.map((step, i) => (
             <StepCard key={i} step={step} index={i} />
           ))}
-        </div>
+        </ol>
       )}
     </div>
   );

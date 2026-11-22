@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { analyticsApi } from "../api/analytics";
 import type { PricingStats, SupplierWinRate, TrendSeries } from "../api/types";
+import { errorMessage } from "../lib/errors";
 
 interface AnalyticsFilters {
   cpv: string;
@@ -52,7 +53,7 @@ export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
       ]);
       set({ pricing, winRates, trends });
     } catch (e) {
-      set({ error: e instanceof Error ? e.message : "Analytics fetch failed" });
+      set({ error: errorMessage(e, "Οι αναλύσεις δεν φορτώθηκαν.") });
     } finally {
       set({ isLoading: false });
     }

@@ -15,7 +15,8 @@ export interface Tender {
   source: "TED" | "KIMDIS" | "ESIDIS";
   title: string;
   cpv_codes: string[];
-  budget: number | null;
+  // Decimal on the API, serialised as a string
+  budget: number | string | null;
   deadline: string;
   nuts: string[];
   description: string;
@@ -39,6 +40,8 @@ export interface MatchResult {
   rule_score: number;
   reasons: string[];
   eligibility: EligibilityCheck;
+  /** Null when the tender has since been removed. */
+  tender: Tender | null;
 }
 
 export interface ProposalCitation {

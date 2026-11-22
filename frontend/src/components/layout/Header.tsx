@@ -1,8 +1,17 @@
-import { Building2, LogOut } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { BarChart3, Building2, FileText, LogOut, Radar } from "lucide-react";
+import { NavLink, useNavigate } from "react-router-dom";
 import { useSessionActions } from "../../hooks/useSession";
+import { ROLE_LABEL } from "../../lib/format";
 import { useAuthStore } from "../../store/authStore";
 import { useCompanyStore } from "../../store/companyStore";
+import { btnGhost } from "../ui/styles";
+import { Logo } from "./Logo";
+
+const links = [
+  { to: "/", label: "Διαγωνισμοί", icon: Radar },
+  { to: "/workspace", label: "Προσφορά", icon: FileText },
+  { to: "/analytics", label: "Αναλύσεις", icon: BarChart3 },
+];
 
 export function Header() {
   const profile = useCompanyStore((s) => s.profile);
@@ -16,41 +25,60 @@ export function Header() {
   }
 
   return (
-    <header className="flex h-14 items-center justify-between border-b border-[#1e2530] bg-[#161a22] px-6">
-      <div className="flex items-center gap-3">
-        <img
-          src="/bidpilot-logo.png"
-          alt="BidPilot"
-          className="h-7"
-          onError={(e) => {
-            (e.currentTarget as HTMLImageElement).style.display = "none";
-          }}
-        />
-        <span className="text-sm font-semibold tracking-wide text-[#c9a84c]">BidPilot</span>
-      </div>
+    <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
+      <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-8 px-6">
+        <Logo />
 
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 rounded-md border border-[#1e2530] px-3 py-1.5 text-sm text-[#8b93a0]">
-          <Building2 size={14} />
-          <span>{profile?.name ?? user?.company_id ?? ""}</span>
+        <nav className="flex h-full items-stretch gap-1" aria-label="Κύρια πλοήγηση">
+          {links.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === "/"}
+              className={({ isActive }) =>
+                `relative flex items-center gap-2 px-3 text-sm font-medium transition-colors ${
+                  isActive
+                    ? "text-ink after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:rounded-full after:bg-accent"
+                    : "text-muted hover:text-ink"
+                }`
+              }
+            >
+              <Icon size={16} strokeWidth={1.75} />
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="ml-auto flex items-center gap-3">
+          <div className="hidden items-center gap-2 text-sm text-ink-2 md:flex">
+            <Building2 size={15} className="text-muted" />
+            <span className="max-w-48 truncate">{profile?.name ?? user?.company_id ?? ""}</span>
+          </div>
+          {user && (
+            <>
+              <span className="hidden h-5 w-px bg-line md:block" />
+              <div className="flex items-center gap-2 text-xs">
+                <span className="hidden text-muted lg:inline">{user.email}</span>
+                <span className="rounded-md bg-sunken px-1.5 py-0.5 font-medium text-ink-2">
+                  {ROLE_LABEL[user.role]}
+                </span>
+                {user.is_demo && (
+                  <span className="rounded-md bg-accent-soft px-1.5 py-0.5 font-medium text-accent-ink">
+                    Demo
+                  </span>
+                )}
+              </div>
+            </>
+          )}
+          <button
+            onClick={handleLogout}
+            aria-label="Αποσύνδεση"
+            title="Αποσύνδεση"
+            className={btnGhost}
+          >
+            <LogOut size={16} />
+          </button>
         </div>
-        {user && (
-          <span className="text-xs text-[#8b93a0]">
-            {user.email} · {user.role}
-            {user.is_demo && (
-              <span className="ml-2 rounded bg-[#c9a84c]/15 px-1.5 py-0.5 text-[#c9a84c]">
-                demo
-              </span>
-            )}
-          </span>
-        )}
-        <button
-          onClick={handleLogout}
-          aria-label="Sign out"
-          className="rounded-md p-1.5 text-[#8b93a0] transition-colors hover:text-[#e8eaed]"
-        >
-          <LogOut size={16} />
-        </button>
       </div>
     </header>
   );

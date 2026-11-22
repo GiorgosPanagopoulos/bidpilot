@@ -1,64 +1,47 @@
-import type { RequirementChecklist } from "../../api/types";
+import type { RequirementChecklist, RequirementItem } from "../../api/types";
 import { CitationChip } from "./CitationChip";
 
-const CATEGORY_ORDER = [
-  "technical",
-  "financial",
-  "legal",
-  "administrative",
-  "submission",
-] as const;
+const CATEGORIES: { key: RequirementItem["category"]; text: string }[] = [
+  { key: "technical", text: "Τεχνικές" },
+  { key: "financial", text: "Οικονομικές" },
+  { key: "legal", text: "Νομικές" },
+  { key: "administrative", text: "Διοικητικές" },
+  { key: "submission", text: "Υποβολή" },
+];
 
-const CATEGORY_LABEL: Record<string, string> = {
-  technical: "Technical",
-  financial: "Financial",
-  legal: "Legal",
-  administrative: "Administrative",
-  submission: "Submission",
-};
-
-interface Props {
-  checklist: RequirementChecklist;
-}
-
-export function RequirementChecklistView({ checklist }: Props) {
-  const byCategory = CATEGORY_ORDER.map((cat) => ({
-    cat,
-    items: checklist.items.filter((i) => i.category === cat),
+export function RequirementChecklistView({ checklist }: { checklist: RequirementChecklist }) {
+  const groups = CATEGORIES.map((c) => ({
+    ...c,
+    items: checklist.items.filter((i) => i.category === c.key),
   })).filter((g) => g.items.length > 0);
 
   return (
-    <div className="space-y-4">
-      {byCategory.map(({ cat, items }) => (
-        <div key={cat}>
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#8b93a0]">
-            {CATEGORY_LABEL[cat]}
+    <div className="space-y-5">
+      {groups.map(({ key, text, items }) => (
+        <div key={key}>
+          <h4 className="mb-2 flex items-center gap-2 text-xs font-medium text-muted">
+            {text}
+            <span className="font-mono tabular text-faint">{items.length}</span>
           </h4>
-          <div className="space-y-2">
+          <ul className="divide-y divide-line rounded-lg border border-line">
             {items.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-start gap-2 rounded-md border border-[#1e2530] bg-[#0f1117] p-3"
-              >
+              <li key={item.id} className="flex items-start gap-3 px-3 py-2.5">
                 <span
-                  className={`mt-0.5 shrink-0 text-xs font-medium ${
-                    item.mandatory ? "text-red-400" : "text-[#8b93a0]"
+                  className={`mt-0.5 w-[88px] shrink-0 rounded px-1.5 py-0.5 text-center text-[11px] font-medium ${
+                    item.mandatory ? "bg-bad-soft text-bad" : "bg-sunken text-muted"
                   }`}
                 >
-                  {item.mandatory ? "REQ" : "OPT"}
+                  {item.mandatory ? "Υποχρεωτική" : "Προαιρετική"}
                 </span>
-                <div className="min-w-0">
-                  <p className="text-xs text-[#e8eaed]">{item.text}</p>
-                  <div className="mt-1">
-                    <CitationChip
-                      locator={item.citation.locator}
-                      snippet={item.citation.snippet}
-                    />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-ink">{item.text}</p>
+                  <div className="mt-1.5">
+                    <CitationChip locator={item.citation.locator} snippet={item.citation.snippet} />
                   </div>
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       ))}
     </div>

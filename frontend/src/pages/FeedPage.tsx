@@ -1,113 +1,181 @@
-import { useEffect } from "react";
+import { Play, Radar } from "lucide-react";
+import { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { CompanyPanel } from "../components/feed/CompanyPanel";
 import { MatchCard } from "../components/feed/MatchCard";
+import { EmptyState, ErrorAlert } from "../components/ui/Alert";
 import { Skeleton } from "../components/ui/Skeleton";
+import { btnPrimary, card, input, label, sectionTitle } from "../components/ui/styles";
+import { useAuthStore } from "../store/authStore";
 import { useCompanyStore } from "../store/companyStore";
-import { useFeedStore } from "../store/feedStore";
+import { filterMatches, useFeedStore, type StatusFilter } from "../store/feedStore";
+
+const STATUSES: { value: StatusFilter; text: string }[] = [
+  { value: "", text: "Όλες" },
+  { value: "open", text: "Ανοιχτοί" },
+  { value: "closed", text: "Κλειστοί" },
+  { value: "awarded", text: "Κατακυρωμένοι" },
+];
 
 export function FeedPage() {
-  const { profile } = useCompanyStore();
+  const profileId = useCompanyStore((s) => s.profile?.id);
+  const isDemo = useAuthStore((s) => s.user?.is_demo ?? false);
   const {
-    tenders,
     matches,
-    isLoadingTenders,
+    isLoadingMatches,
     isRunningMatch,
     error,
+    eligibleOnly,
     statusFilter,
     cpvFilter,
+    setEligibleOnly,
     setStatusFilter,
     setCpvFilter,
-    fetchTenders,
-    runMatch,
     fetchMatches,
+    runMatch,
   } = useFeedStore();
   const navigate = useNavigate();
 
   useEffect(() => {
-    fetchTenders();
-  }, [fetchTenders, statusFilter, cpvFilter]);
+    if (profileId) void fetchMatches(profileId);
+  }, [profileId, fetchMatches]);
 
-  useEffect(() => {
-    if (profile) fetchMatches(profile.id);
-  }, [profile, fetchMatches]);
+  const visible = useMemo(
+    () => filterMatches(matches, { eligibleOnly, statusFilter, cpvFilter }),
+    [matches, eligibleOnly, statusFilter, cpvFilter],
+  );
+  const eligibleCount = matches.filter((m) => m.eligibility.passed).length;
 
   return (
-    <div className="flex h-full gap-0">
-      {/* Sidebar panel */}
-      <div className="flex w-72 shrink-0 flex-col gap-4 border-r border-[#1e2530] p-4">
-        <CompanyPanel key={profile?.id ?? "none"} />
+    <div className="grid items-start gap-6 lg:grid-cols-[300px_1fr]">
+      <aside className="space-y-4 lg:sticky lg:top-20">
+        <CompanyPanel key={profileId ?? "none"} />
 
-        <div className="space-y-2">
-          <label className="block text-xs text-[#8b93a0]">Status filter</label>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full rounded-md border border-[#1e2530] bg-[#0f1117] px-3 py-1.5 text-sm text-[#e8eaed]"
-          >
-            <option value="">All statuses</option>
-            <option value="open">Open</option>
-            <option value="closed">Closed</option>
-            <option value="awarded">Awarded</option>
-          </select>
-
-          <label className="block text-xs text-[#8b93a0]">CPV filter</label>
-          <input
-            type="text"
-            value={cpvFilter}
-            onChange={(e) => setCpvFilter(e.target.value)}
-            placeholder="e.g. 45000000"
-            className="w-full rounded-md border border-[#1e2530] bg-[#0f1117] px-3 py-1.5 text-sm text-[#e8eaed] outline-none focus:border-[#c9a84c]/50"
-          />
-        </div>
-
-        {profile && (
-          <button
-            onClick={() => runMatch(profile.id)}
-            disabled={isRunningMatch}
-            className="rounded-md bg-[#c9a84c] px-4 py-2 text-sm font-medium text-[#0f1117] hover:bg-[#a07c34] disabled:opacity-50 transition-colors"
-          >
-            {isRunningMatch ? "Running…" : "Run match"}
-          </button>
+        {profileId && (
+          <section className={`${card} p-4`}>
+            <h2 className={sectionTitle}>Ταίριασμα</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">
+              Συγκρίνει το προφίλ με τους ανοιχτούς διαγωνισμούς και αντικαθιστά τα προηγούμενα
+              αποτελέσματα.
+            </p>
+            <button
+              onClick={() => void runMatch(profileId)}
+              disabled={isRunningMatch}
+              className={`${btnPrimary} mt-3 w-full`}
+            >
+              <Play size={14} />
+              {isRunningMatch ? "Εκτέλεση…" : "Εκτέλεση ταιριάσματος"}
+            </button>
+            {isDemo && (
+              <p className="mt-2 text-center text-[11px] text-faint">
+                Στο demo έως 10 εκτελέσεις την ημέρα
+              </p>
+            )}
+          </section>
         )}
 
-        <p className="text-xs text-[#8b93a0]">
-          {tenders.length} tenders · {matches.length} matches
-        </p>
-      </div>
+        <section className={`${card} space-y-3 p-4`}>
+          <h2 className={sectionTitle}>Φίλτρα</h2>
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+            <input
+              type="checkbox"
+              checked={eligibleOnly}
+              onChange={(e) => setEligibleOnly(e.target.checked)}
+              className="h-4 w-4 rounded accent-accent"
+            />
+            Μόνο κατάλληλοι
+          </label>
+          <div>
+            <label htmlFor="status-filter" className={label}>
+              Κατάσταση
+            </label>
+            <select
+              id="status-filter"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+              className={input}
+            >
+              {STATUSES.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.text}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="cpv-filter" className={label}>
+              CPV
+            </label>
+            <input
+              id="cpv-filter"
+              type="text"
+              inputMode="numeric"
+              value={cpvFilter}
+              onChange={(e) => setCpvFilter(e.target.value)}
+              placeholder="π.χ. 72000000"
+              className={`${input} font-mono`}
+            />
+            <p className="mt-1 text-[11px] text-faint">Περιλαμβάνει και τους υποκωδικούς.</p>
+          </div>
+        </section>
+      </aside>
 
-      {/* Match results */}
-      <div className="flex-1 overflow-y-auto p-4">
+      <section className="min-w-0">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-ink">
+              Διαγωνισμοί για την εταιρεία σας
+            </h1>
+            {matches.length > 0 && (
+              <p className="mt-0.5 text-sm text-muted">
+                <span className="font-medium text-ink tabular">{eligibleCount}</span> κατάλληλοι από{" "}
+                <span className="tabular">{matches.length}</span>
+                {visible.length !== matches.length && (
+                  <>
+                    {" "}
+                    · εμφανίζονται <span className="tabular">{visible.length}</span>
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+        </div>
+
         {error && (
-          <div className="mb-4 rounded-md border border-red-800 bg-red-900/10 p-3 text-sm text-red-400">
-            {error}
+          <div className="mb-4">
+            <ErrorAlert>{error}</ErrorAlert>
           </div>
         )}
 
-        {isLoadingTenders && (
+        {isLoadingMatches || (isRunningMatch && matches.length === 0) ? (
           <div className="space-y-3">
             {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-36 w-full" />
+              <Skeleton key={i} className="h-40 w-full" />
+            ))}
+          </div>
+        ) : matches.length === 0 ? (
+          <EmptyState
+            icon={<Radar size={28} strokeWidth={1.5} />}
+            title={profileId ? "Δεν υπάρχουν αποτελέσματα ακόμα" : "Χρειάζεται προφίλ εταιρείας"}
+            hint={
+              profileId
+                ? "Πατήστε «Εκτέλεση ταιριάσματος» για να δείτε ποιοι διαγωνισμοί σας ταιριάζουν."
+                : "Συμπληρώστε το προφίλ για να ξεκινήσει το ταίριασμα."
+            }
+          />
+        ) : visible.length === 0 ? (
+          <EmptyState
+            icon={<Radar size={28} strokeWidth={1.5} />}
+            title="Κανένα αποτέλεσμα με αυτά τα φίλτρα"
+          />
+        ) : (
+          <div className={`space-y-3 transition-opacity ${isRunningMatch ? "opacity-50" : ""}`}>
+            {visible.map((m) => (
+              <MatchCard key={m.tender_id} match={m} onOpen={() => navigate("/workspace")} />
             ))}
           </div>
         )}
-
-        {!isLoadingTenders && matches.length === 0 && (
-          <div className="flex h-48 items-center justify-center text-sm text-[#8b93a0]">
-            {profile ? "Run match to see results" : "Create a company profile to get started"}
-          </div>
-        )}
-
-        <div className="space-y-3">
-          {matches.map((m, i) => (
-            <MatchCard
-              key={`${m.tender_id}-${i}`}
-              match={m}
-              onOpen={() => navigate("/workspace")}
-            />
-          ))}
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

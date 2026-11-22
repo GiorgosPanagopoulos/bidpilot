@@ -1,11 +1,14 @@
 import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { draftsApi } from "../api/drafts";
 import { tendersApi } from "../api/tenders";
 import type { BidDraft, Tender, TraceStep } from "../api/types";
+import { errorMessage } from "../lib/errors";
 
 interface DraftState {
   selectedTender: Tender | null;
   isIngesting: boolean;
+  ingestedChunks: number | null;
   ingestError: string | null;
   isDrafting: boolean;
   draft: BidDraft | null;
@@ -16,51 +19,67 @@ interface DraftState {
   runDraft: (companyId: string, tenderId: string) => Promise<void>;
   fetchTrace: (draftId: string) => Promise<void>;
   clearDraft: () => void;
+  reset: () => void;
 }
 
-export const useDraftStore = create<DraftState>((set) => ({
+const empty = {
   selectedTender: null,
   isIngesting: false,
+  ingestedChunks: null,
   ingestError: null,
   isDrafting: false,
   draft: null,
   trace: null,
   draftError: null,
+};
 
-  selectTender: (tender) => set({ selectedTender: tender, draft: null, trace: null }),
+export const useDraftStore = create<DraftState>()(
+  persist(
+    (set) => ({
+      ...empty,
 
-  ingestDoc: async (tenderId) => {
-    set({ isIngesting: true, ingestError: null });
-    try {
-      await tendersApi.ingestDoc(tenderId);
-    } catch (e) {
-      set({ ingestError: e instanceof Error ? e.message : "Ingest failed" });
-    } finally {
-      set({ isIngesting: false });
-    }
-  },
+      selectTender: (tender) => set({ ...empty, selectedTender: tender }),
 
-  runDraft: async (companyId, tenderId) => {
-    set({ isDrafting: true, draftError: null, draft: null, trace: null });
-    try {
-      // TODO: upgrade to SSE if the backend adds streaming support
-      const draft = await draftsApi.run(companyId, tenderId);
-      set({ draft });
-    } catch (e) {
-      set({ draftError: e instanceof Error ? e.message : "Drafting failed" });
-    } finally {
-      set({ isDrafting: false });
-    }
-  },
+      ingestDoc: async (tenderId) => {
+        set({ isIngesting: true, ingestError: null });
+        try {
+          const res = await tendersApi.ingestDoc(tenderId);
+          set({ ingestedChunks: res.chunks_ingested, draftError: null });
+        } catch (e) {
+          set({ ingestError: errorMessage(e, "Η φόρτωση του εγγράφου απέτυχε.") });
+        } finally {
+          set({ isIngesting: false });
+        }
+      },
 
-  fetchTrace: async (draftId) => {
-    try {
-      const trace = await draftsApi.getTrace(draftId);
-      set({ trace });
-    } catch {
-      // trace fetch is non-critical
-    }
-  },
+      runDraft: async (companyId, tenderId) => {
+        set({ isDrafting: true, draftError: null, draft: null, trace: null });
+        try {
+          const draft = await draftsApi.run(companyId, tenderId);
+          set({ draft });
+        } catch (e) {
+          set({ draftError: errorMessage(e, "Η σύνταξη του σχεδίου απέτυχε.") });
+        } finally {
+          set({ isDrafting: false });
+        }
+      },
 
-  clearDraft: () => set({ draft: null, trace: null, draftError: null }),
-}));
+      fetchTrace: async (draftId) => {
+        try {
+          set({ trace: await draftsApi.getTrace(draftId) });
+        } catch {
+          // trace is optional context, the draft stands on its own
+        }
+      },
+
+      clearDraft: () => set({ draft: null, trace: null, draftError: null }),
+      reset: () => set(empty),
+    }),
+    {
+      name: "bidpilot-workspace",
+      // Survive a reload of /workspace without keeping drafts in storage.
+      storage: createJSONStorage(() => sessionStorage),
+      partialize: (s) => ({ selectedTender: s.selectedTender }),
+    },
+  ),
+);

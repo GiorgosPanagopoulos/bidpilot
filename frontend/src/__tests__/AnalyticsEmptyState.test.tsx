@@ -20,21 +20,21 @@ const emptyPricing: PricingStats = {
 describe("Analytics empty states", () => {
   it("WinRatesChart shows empty state when rates is empty", () => {
     render(<WinRatesChart rates={[]} />);
-    expect(screen.getByText("No data available")).toBeDefined();
+    expect(screen.getByText("Δεν υπάρχουν δεδομένα")).toBeDefined();
   });
 
   it("TrendsChart shows empty state when series is null", () => {
     render(<TrendsChart series={null} />);
-    expect(screen.getByText("No data available")).toBeDefined();
+    expect(screen.getByText("Δεν υπάρχουν δεδομένα")).toBeDefined();
   });
 
   it("TrendsChart shows empty state when points array is empty", () => {
     render(<TrendsChart series={{ interval: "month", points: [] }} />);
-    expect(screen.getByText("No data available")).toBeDefined();
+    expect(screen.getByText("Δεν υπάρχουν δεδομένα")).toBeDefined();
   });
 
   it("PricingChart shows empty state when count is 0", () => {
     render(<PricingChart stats={emptyPricing} />);
-    expect(screen.getByText("No data available")).toBeDefined();
+    expect(screen.getByText("Δεν υπάρχουν δεδομένα")).toBeDefined();
   });
 });

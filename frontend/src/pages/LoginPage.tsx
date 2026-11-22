@@ -1,12 +1,34 @@
+import { ArrowRight, FileSearch, ScanSearch, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { authApi } from "../api/auth";
-import { ApiError } from "../api/client";
 import type { TokenResponse } from "../api/types";
+import { LogoMark } from "../components/layout/Logo";
+import { ErrorAlert } from "../components/ui/Alert";
+import { btnPrimary, btnSecondary, input, label } from "../components/ui/styles";
 import { useSessionActions } from "../hooks/useSession";
+import { errorMessage } from "../lib/errors";
 import { isAuthenticated } from "../store/authStore";
 
 const DEMO_ENABLED = import.meta.env.VITE_DEMO_ENABLED === "true";
+
+const FEATURES = [
+  {
+    icon: ScanSearch,
+    title: "Ταίριασμα με το προφίλ σας",
+    text: "Διαγωνισμοί από το TED, βαθμολογημένοι με CPV, περιφέρεια και σημασιολογική ομοιότητα.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Έλεγχος καταλληλότητας",
+    text: "Κύκλος εργασιών, προθεσμίες και κριτήρια αποκλεισμού πριν ξοδέψετε χρόνο.",
+  },
+  {
+    icon: FileSearch,
+    title: "Σχέδιο προσφοράς με παραπομπές",
+    text: "Απαιτήσεις, κενά κάλυψης και ενότητες που παραπέμπουν στο ίδιο το έγγραφο.",
+  },
+];
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -28,7 +50,7 @@ export function LoginPage() {
       start(await call());
       navigate(from, { replace: true });
     } catch (e) {
-      setError(e instanceof ApiError ? e.detail : "Sign-in failed");
+      setError(errorMessage(e, "Η σύνδεση απέτυχε. Δοκιμάστε ξανά."));
     } finally {
       setBusy(false);
     }
@@ -39,71 +61,127 @@ export function LoginPage() {
     void signIn(() => authApi.login(email, password));
   }
 
-  const inputClass =
-    "w-full rounded-md border border-[#1e2530] bg-[#0f1117] px-3 py-2 text-sm text-[#e8eaed] outline-none focus:border-[#c9a84c]/50";
-
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0f1117] px-4">
-      <div className="w-full max-w-sm rounded-lg border border-[#1e2530] bg-[#161a22] p-6">
-        <h1 className="text-lg font-semibold tracking-wide text-[#c9a84c]">BidPilot</h1>
-        <p className="mt-1 text-xs text-[#8b93a0]">Tender intelligence for suppliers</p>
+    <div className="grid min-h-screen bg-canvas lg:grid-cols-[1.1fr_1fr]">
+      <aside className="relative hidden overflow-hidden bg-accent-ink px-14 py-12 text-white lg:flex lg:flex-col">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)",
+            backgroundSize: "44px 44px",
+          }}
+        />
+        <div className="relative flex items-center gap-2.5">
+          <LogoMark size={32} />
+          <span className="text-lg font-semibold tracking-tight">BidPilot</span>
+        </div>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-3">
-          <div>
-            <label htmlFor="email" className="mb-1 block text-xs text-[#8b93a0]">
-              Email
-            </label>
-            <input
-              id="email"
-              type="email"
-              autoComplete="username"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label htmlFor="password" className="mb-1 block text-xs text-[#8b93a0]">
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={inputClass}
-            />
+        <div className="relative mt-auto max-w-md">
+          <h1 className="text-[34px] font-semibold leading-[1.15] tracking-tight">
+            Οι δημόσιοι διαγωνισμοί που αξίζουν τον χρόνο σας.
+          </h1>
+          <p className="mt-4 text-[15px] leading-relaxed text-white/70">
+            Για ελληνικές εταιρείες που θέλουν να βλέπουν νωρίς ποιοι διαγωνισμοί τους ταιριάζουν
+            και να ξεκινούν την προσφορά από έτοιμη βάση.
+          </p>
+
+          <ul className="mt-10 space-y-5">
+            {FEATURES.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex gap-3.5">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10">
+                  <Icon size={16} />
+                </span>
+                <div>
+                  <p className="text-sm font-medium">{title}</p>
+                  <p className="mt-0.5 text-sm leading-relaxed text-white/60">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <p className="relative mt-12 font-mono text-[11px] text-white/40">
+          Πηγή δεδομένων: TED · Επίσημη Εφημερίδα της ΕΕ
+        </p>
+      </aside>
+
+      <section className="flex items-center justify-center px-6 py-12">
+        <div className="w-full max-w-sm">
+          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
+            <LogoMark size={32} />
+            <span className="text-lg font-semibold tracking-tight text-ink">BidPilot</span>
           </div>
 
-          {error && (
-            <p role="alert" className="text-xs text-red-400">
-              {error}
-            </p>
+          <h2 className="text-2xl font-semibold tracking-tight text-ink">Σύνδεση</h2>
+          <p className="mt-1.5 text-sm text-muted">Μπείτε με τον λογαριασμό της εταιρείας σας.</p>
+
+          {DEMO_ENABLED && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void signIn(authApi.demo)}
+                className={`${btnSecondary} group mt-8 w-full justify-between py-3`}
+              >
+                <span className="text-left">
+                  <span className="block font-medium">Δοκιμή χωρίς λογαριασμό</span>
+                  <span className="block text-xs font-normal text-muted">
+                    Demo εταιρεία με πραγματικούς διαγωνισμούς
+                  </span>
+                </span>
+                <ArrowRight
+                  size={16}
+                  className="text-accent transition-transform group-hover:translate-x-0.5"
+                />
+              </button>
+              <div className="my-6 flex items-center gap-3 text-xs text-faint">
+                <span className="h-px flex-1 bg-line" />ή με email
+                <span className="h-px flex-1 bg-line" />
+              </div>
+            </>
           )}
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-md bg-[#c9a84c] py-2 text-sm font-medium text-[#0f1117] transition-colors hover:bg-[#a07c34] disabled:opacity-50"
-          >
-            {busy ? "Signing in…" : "Sign in"}
-          </button>
-        </form>
+          <form onSubmit={handleSubmit} className={`space-y-4 ${DEMO_ENABLED ? "" : "mt-8"}`}>
+            <div>
+              <label htmlFor="email" className={label}>
+                Email
+              </label>
+              <input
+                id="email"
+                type="email"
+                autoComplete="username"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="onoma@etaireia.gr"
+                className={input}
+              />
+            </div>
+            <div>
+              <label htmlFor="password" className={label}>
+                Κωδικός
+              </label>
+              <input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className={input}
+              />
+            </div>
 
-        {DEMO_ENABLED && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void signIn(authApi.demo)}
-            className="mt-3 w-full rounded-md border border-[#c9a84c]/40 py-2 text-sm text-[#c9a84c] transition-colors hover:bg-[#c9a84c]/10 disabled:opacity-50"
-          >
-            Try the demo
-          </button>
-        )}
-      </div>
+            {error && <ErrorAlert>{error}</ErrorAlert>}
+
+            <button type="submit" disabled={busy} className={`${btnPrimary} w-full py-2.5`}>
+              {busy ? "Σύνδεση…" : "Σύνδεση"}
+            </button>
+          </form>
+        </div>
+      </section>
     </div>
   );
 }

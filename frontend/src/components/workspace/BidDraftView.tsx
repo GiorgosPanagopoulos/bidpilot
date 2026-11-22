@@ -1,59 +1,59 @@
-import { AlertCircle } from "lucide-react";
-import { useEffect } from "react";
+import { ShieldAlert } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
 import type { BidDraft } from "../../api/types";
 import { useDraftStore } from "../../store/draftStore";
+import { card, sectionTitle } from "../ui/styles";
 import { DraftSectionView } from "./DraftSection";
 import { GapReportView } from "./GapReportView";
 import { RequirementChecklistView } from "./RequirementChecklist";
 import { TracePanel } from "./TracePanel";
 
+function Block({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
+  return (
+    <section className={`${card} p-5`}>
+      <h3 className={`${sectionTitle} mb-4 flex items-center gap-2`}>
+        {title}
+        {count !== undefined && <span className="font-mono text-faint tabular">{count}</span>}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
 export function BidDraftView({ draft }: { draft: BidDraft }) {
   const { trace, fetchTrace } = useDraftStore();
 
   useEffect(() => {
-    fetchTrace(draft.id);
+    void fetchTrace(draft.id);
   }, [draft.id, fetchTrace]);
 
   return (
-    <div className="space-y-6">
-      {/* Human review banner */}
-      <div className="flex items-start gap-3 rounded-lg border border-amber-800/50 bg-amber-900/10 p-4">
-        <AlertCircle size={16} className="mt-0.5 shrink-0 text-amber-400" />
-        <p className="text-sm text-amber-300">{draft.notice}</p>
+    <div className="space-y-4">
+      <div className="flex items-start gap-3 rounded-xl border border-warn/25 bg-warn-soft px-4 py-3">
+        <ShieldAlert size={16} className="mt-0.5 shrink-0 text-warn" />
+        <p className="text-sm text-warn">{draft.notice}</p>
       </div>
 
-      {/* Requirements */}
-      <section>
-        <h3 className="mb-3 text-sm font-semibold text-[#e8eaed]">Requirement Checklist</h3>
-        <RequirementChecklistView checklist={draft.checklist} />
-      </section>
-
-      {/* Gap report */}
-      <section>
-        <h3 className="mb-3 text-sm font-semibold text-[#e8eaed]">Gap Report</h3>
+      <Block title="Κάλυψη απαιτήσεων">
         <GapReportView report={draft.gap_report} checklist={draft.checklist} />
-      </section>
+      </Block>
 
-      {/* Draft sections */}
-      <section>
-        <h3 className="mb-3 text-sm font-semibold text-[#e8eaed]">Draft Sections</h3>
-        <div className="space-y-3">
+      <Block title="Ενότητες σχεδίου" count={draft.sections.length}>
+        <div className="space-y-2.5">
           {draft.sections.map((section, i) => (
             <DraftSectionView key={i} section={section} />
           ))}
         </div>
-      </section>
+      </Block>
 
-      {/* Trace */}
-      {trace && trace.length > 0 && (
-        <section>
-          <TracePanel steps={trace} />
-        </section>
-      )}
+      <Block title="Απαιτήσεις" count={draft.checklist.items.length}>
+        <RequirementChecklistView checklist={draft.checklist} />
+      </Block>
 
-      <p className="text-xs text-[#8b93a0]">
-        Prompt version: {draft.prompt_version} · Generated:{" "}
-        {new Date(draft.created_at).toLocaleString()}
+      {trace && trace.length > 0 && <TracePanel steps={trace} />}
+
+      <p className="font-mono text-[11px] text-faint">
+        prompt {draft.prompt_version} · {new Date(draft.created_at).toLocaleString("el-GR")}
       </p>
     </div>
   );
