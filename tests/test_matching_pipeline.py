@@ -135,3 +135,21 @@ async def test_run_matching_includes_cpv_candidates_outside_semantic_top_k(mem_c
     assert it.semantic_score > 0.5
     assert it.rule_score == pytest.approx(1.0)
     assert matcher.NO_CPV_OVERLAP in by_id["road"].eligibility.failed_criteria
+
+
+async def test_low_semantic_score_adds_relevance_warning(mem_chroma, monkeypatch):
+    # the keyword test embedding scores unrelated text ~0.6, so pin the cut-off
+    monkeypatch.setattr(matcher.settings, "semantic_warn_below", 0.9)
+    chroma.reset_collection()
+    chroma.upsert_tender_embedding(_tender("it", "Υπηρεσίες ανάπτυξης λογισμικού", ["72262000"]))
+    chroma.upsert_tender_embedding(_tender("road", "Συντήρηση οδών", ["45233000"]))
+
+    with (
+        patch.object(matcher, "find_open_tender_ids", AsyncMock(return_value=["it", "road"])),
+        patch.object(matcher, "query_tenders", return_value=[]),
+    ):
+        results = await matcher.run_matching(_profile(["software"]))
+
+    by_id = {r.tender_id: r for r in results}
+    assert matcher.LOW_RELEVANCE not in by_id["it"].eligibility.warnings
+    assert matcher.LOW_RELEVANCE in by_id["road"].eligibility.warnings

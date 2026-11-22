@@ -8,7 +8,6 @@ from typing import Any
 
 import yaml
 
-from app.matching.text import phrase_in, words
 from app.models.company import CompanyProfile
 from app.models.match import EligibilityCheck
 from app.models.tender import Tender
@@ -20,7 +19,6 @@ _DEFAULT_CONFIG_PATH = Path(__file__).parent.parent.parent / "config" / "eligibi
 _DEFAULTS: dict[str, Any] = {
     "min_turnover_ratio": 1.0,
     "min_lead_days": 3,
-    "technical_coverage_threshold": 0.5,
     "rule_version": "1.0.0",
 }
 
@@ -77,16 +75,6 @@ class EligibilityEngine:
         cutoff = datetime.now(UTC) + timedelta(days=min_lead_days)
         if deadline <= cutoff:
             failed.append(f"προθεσμία {deadline:%d/%m/%Y}, λιγότερο από {min_lead_days} ημέρες")
-
-        # TECHNICAL (soft)
-        threshold: float = float(self._config["technical_coverage_threshold"])
-        text_words = words(f"{tender.title} {tender.description}")
-        # no tags or no text means nothing to judge, not low coverage
-        if company.capacity_tags and text_words:
-            matched = [tag for tag in company.capacity_tags if phrase_in(tag, text_words)]
-            coverage = len(matched) / len(company.capacity_tags)
-            if coverage < threshold:
-                warnings.append(f"τεχνική κάλυψη {coverage:.0%} κάτω από το όριο {threshold:.0%}")
 
         return EligibilityCheck(
             passed=len(failed) == 0,

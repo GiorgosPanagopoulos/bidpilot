@@ -43,12 +43,7 @@ def _tender(**kwargs) -> Tender:
 @pytest.fixture()
 def default_engine(tmp_path: Path) -> EligibilityEngine:
     cfg = tmp_path / "rules.yaml"
-    cfg.write_text(
-        "min_turnover_ratio: 1.0\n"
-        "min_lead_days: 3\n"
-        "technical_coverage_threshold: 0.5\n"
-        'rule_version: "1.0.0"\n'
-    )
+    cfg.write_text('min_turnover_ratio: 1.0\nmin_lead_days: 3\nrule_version: "1.0.0"\n')
     return EligibilityEngine(config_path=cfg)
 
 
@@ -76,14 +71,6 @@ def test_deadline_hard_fail(default_engine):
     assert any("ημέρες" in c for c in result.failed_criteria)
 
 
-def test_technical_soft_warning(default_engine):
-    company = _company(capacity_tags=["civil engineering", "nuclear physics", "quantum computing"])
-    tender = _tender(description="basic civil engineering work required")
-    result = default_engine.check(company, tender)
-    assert result.passed is True
-    assert any("τεχνική κάλυψη" in w for w in result.warnings)
-
-
 def test_all_pass(default_engine):
     company = _company()
     tender = _tender()
@@ -99,49 +86,16 @@ def test_rule_version_in_output(default_engine):
 
 def test_hot_reload(tmp_path: Path):
     cfg = tmp_path / "rules.yaml"
-    cfg.write_text(
-        "min_turnover_ratio: 1.0\n"
-        "min_lead_days: 3\n"
-        "technical_coverage_threshold: 0.9\n"
-        'rule_version: "1.0.0"\n'
-    )
+    cfg.write_text('min_turnover_ratio: 1.0\nmin_lead_days: 3\nrule_version: "1.0.0"\n')
     eng = EligibilityEngine(config_path=cfg)
 
-    company = _company(capacity_tags=["civil engineering", "project management"])
-    tender = _tender(description="civil engineering work only")
+    company = _company(annual_turnover=Decimal("1500000"))
+    tender = _tender(budget=Decimal("2000000"))
+    assert eng.check(company, tender).passed is False, "turnover below 1.0 x budget"
 
-    result_before = eng.check(company, tender)
-    assert any("τεχνική κάλυψη" in w for w in result_before.warnings), (
-        "expected warning with 0.9 threshold"
-    )
-
-    cfg.write_text(
-        "min_turnover_ratio: 1.0\n"
-        "min_lead_days: 3\n"
-        "technical_coverage_threshold: 0.1\n"
-        'rule_version: "1.1.0"\n'
-    )
+    cfg.write_text('min_turnover_ratio: 0.5\nmin_lead_days: 3\nrule_version: "1.1.0"\n')
     eng.reload()
 
     result_after = eng.check(company, tender)
-    assert result_after.warnings == [], "expected no warning with 0.1 threshold"
+    assert result_after.passed is True, "0.5 x budget is within turnover"
     assert result_after.rule_version == "1.1.0"
-
-
-def test_one_inflected_tag_in_title_is_enough(tmp_path: Path):
-    cfg = tmp_path / "rules.yaml"
-    cfg.write_text(
-        "min_turnover_ratio: 1.0\nmin_lead_days: 3\n"
-        'technical_coverage_threshold: 0.1\nrule_version: "1.1.0"\n'
-    )
-    eng = EligibilityEngine(config_path=cfg)
-    company = _company(
-        capacity_tags=["ανάπτυξη λογισμικού", "ψηφιακός μετασχηματισμός", "εκπαίδευση", "cloud"]
-    )
-    tender = _tender(title="Υπηρεσίες ανάπτυξης λογισμικού για τον Δήμο", description="")
-    assert eng.check(company, tender).warnings == []
-
-
-def test_no_text_means_no_coverage_warning(default_engine):
-    company = _company(capacity_tags=["ανάπτυξη λογισμικού"])
-    assert default_engine.check(company, _tender(title="", description="")).warnings == []

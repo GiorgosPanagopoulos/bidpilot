@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.ingestion.ted import TEDSource
+from app.ingestion.ted import TEDSource, clean_title
 from app.models.tender import RawTender, TenderSource
 
 
@@ -92,3 +92,10 @@ def test_query_filters_by_buyer_country():
     assert TEDSource.build_query(datetime(2026, 11, 1, tzinfo=UTC))["query"] == (
         "publication-date>=20261101"
     )
+
+
+def test_clean_title_strips_country_prefix():
+    assert clean_title("Ελλάδα – Υπηρεσίες προγραμματισμού") == "Υπηρεσίες προγραμματισμού"
+    assert clean_title("Greece - Software services") == "Software services"
+    assert clean_title("Ελλάδα") == "Ελλάδα"
+    assert clean_title("Ανάπτυξη συστήματος στην Ελλάδα") == "Ανάπτυξη συστήματος στην Ελλάδα"

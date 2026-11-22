@@ -15,6 +15,7 @@ from app.repositories.tenders import find_open_tender_ids
 from app.vectorstore.chroma import query_tenders, semantic_scores
 
 NO_CPV_OVERLAP = "καμία επικάλυψη CPV"
+LOW_RELEVANCE = "χαμηλή συνάφεια με τις δυνατότητες"
 
 logger = logging.getLogger(__name__)
 
@@ -173,12 +174,17 @@ async def run_matching(profile: CompanyProfile) -> list[MatchResult]:
         tender = _meta_to_tender(tid, meta)
         engine_eligibility = engine.check(profile, tender)
 
+        warnings = base_eligibility.warnings + engine_eligibility.warnings
+        # semantic similarity already measures capability fit, synonyms included
+        if query and semantic_score < settings.semantic_warn_below:
+            warnings.append(LOW_RELEVANCE)
+
         # Merge phase-1 checks with the declarative engine result
         merged_passed = base_eligibility.passed and engine_eligibility.passed
         merged = EligibilityCheck(
             passed=merged_passed,
             failed_criteria=base_eligibility.failed_criteria + engine_eligibility.failed_criteria,
-            warnings=base_eligibility.warnings + engine_eligibility.warnings,
+            warnings=warnings,
             rule_version=engine_eligibility.rule_version,
         )
 

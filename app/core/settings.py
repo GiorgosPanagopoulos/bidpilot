@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     weight_rule: float = Field(0.4, alias="WEIGHT_RULE")
     match_top_k: int = Field(20, alias="MATCH_TOP_K")
     match_max_candidates: int = Field(300, alias="MATCH_MAX_CANDIDATES")
+    # soft warning when the tender reads unlike the capacity tags
+    semantic_warn_below: float = Field(0.40, alias="SEMANTIC_WARN_BELOW")
 
     # multilingual ONNX model via fastembed; changing it needs scripts/reindex_tenders.py
     embedding_model: str = Field(
