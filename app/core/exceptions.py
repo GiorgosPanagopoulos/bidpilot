@@ -1,5 +1,9 @@
+import logging
+
 from fastapi import Request
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger(__name__)
 
 
 class BidPilotError(Exception):
@@ -68,4 +72,13 @@ class DemoQuotaExceededError(BidPilotError):
 
 
 async def bidpilot_exception_handler(request: Request, exc: BidPilotError) -> JSONResponse:
+    if exc.status_code >= 500:
+        logger.error(
+            "%s %s -> %s: %s",
+            request.method,
+            request.url.path,
+            exc.status_code,
+            exc.detail,
+            exc_info=exc,
+        )
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})

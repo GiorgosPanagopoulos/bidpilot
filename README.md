@@ -53,14 +53,14 @@ Built on the same production architecture as ProcureAI: ContextVar multi-tenancy
 | Hybrid Matcher | Two-stage pipeline: semantic cosine-distance retrieval (top-k) followed by rule re-ranking on CPV ratio, NUTS match, and budget feasibility |
 | Explainable Reasons | Every `MatchResult` carries a `reasons[]` list so no match is silently promoted or dropped |
 | Declarative Eligibility Engine | YAML-driven `EligibilityEngine` enforces financial capacity (hard), minimum lead days (hard), exclusion flag overlap (hard), and technical coverage (soft warning) |
-| Hot-Reload Rules | `EligibilityEngine.reload()` re-reads `config/eligibility_rules.yaml` at runtime without a server restart |
+| Hot-Reload Rules | `EligibilityEngine.reload()` re-reads `app/matching/eligibility_rules.yaml` at runtime without a server restart |
 | RAG Bid Drafting | ReAct agent (LangChain `create_react_agent` + `AgentExecutor`) reads an ingested tender PDF, extracts a structured `RequirementChecklist`, runs a `GapReport`, then drafts cited `BidDraftSection` objects via five specialised tools |
 | Requirement Extraction | LLM-powered structured extraction of technical, financial, legal, administrative, and submission requirements, each with a `ProposalCitation` (locator + snippet) |
 | Gap Analysis | Pure-logic matching of `RequirementChecklist` against `CompanyProfile` (capacity tags, turnover, exclusion flags); produces `GapReport` with `met/partial/unmet` per item and an overall `coverage_ratio` |
 | Cited Proposal Sections | `draft_section` tool retrieves tender clauses and grounded company capabilities, then drafts prose with inline `[Locator]` citations; fabricated requirements are not permitted |
 | Self-Check | `self_check` tool validates each drafted section against mandatory requirements and reports missing coverage |
 | Human-in-the-Loop | `BidDraft.status` is always `needs_review`; the API response includes a mandatory-review notice; no auto-submit path exists |
-| File-Based Versioned Prompts | `PromptLoader` singleton reads `prompts/{name}/{version}.txt` fresh on every call (hot-reloadable); used for all LLM instructions |
+| File-Based Versioned Prompts | `PromptLoader` singleton reads `agent/prompts/{name}/{version}.txt` fresh on every call (hot-reloadable); used for all LLM instructions |
 | Token and Cost Tracking | `TokenCostCallback` accumulates input/output tokens per agent run; `TokenUsage.cost_usd` computes cost from a per-model rate table |
 | Multi-Tenancy | `X-Company-Id` header propagated to a Python `ContextVar`; all Mongo writes and audit events carry tenant identity |
 | Fire-and-Forget Audit Log | Non-blocking `asyncio.ensure_future` writes every company, tender, match, and draft event to `audit_log` |
@@ -261,7 +261,7 @@ uvicorn app.main:app --reload
 | `AGENT_MODEL` | Anthropic model for the drafting agent | No | `claude-sonnet-4-5` |
 | `LOG_LEVEL` | Logging verbosity | No | `INFO` |
 
-> Eligibility rule thresholds live in `config/eligibility_rules.yaml` and are reloaded at runtime via `EligibilityEngine.reload()`. Agent prompts live in `prompts/{name}/v1.txt` and are reloaded on every call via `PromptLoader`.
+> Eligibility rule thresholds live in `app/matching/eligibility_rules.yaml` and are reloaded at runtime via `EligibilityEngine.reload()`. Agent prompts live in `agent/prompts/{name}/v1.txt` and are reloaded on every call via `PromptLoader`.
 
 ---
 
@@ -295,6 +295,7 @@ All endpoints accept the optional `X-Company-Id` header for multi-tenant context
 ```
 bidpilot/
 ├── agent/
+│   ├── prompts/                # system, requirement_extraction, draft_section, self_check (v1.txt each)
 │   ├── executor.py             # run_drafting_agent: create_react_agent + AgentExecutor, trace builder
 │   ├── prompt.py               # PromptLoader singleton (hot-reloadable file-based versioned prompts)
 │   └── tools.py                # Five @tool functions: extract_requirements, analyze_gaps,
@@ -303,11 +304,6 @@ bidpilot/
 │   ├── callbacks.py            # TokenCostCallback: accumulates input/output tokens per run
 │   ├── clients.py              # get_drafting_llm(): ChatAnthropic factory (model from settings)
 │   └── pricing.py              # TokenUsage dataclass with cost_usd computed from per-model rates
-├── prompts/
-│   ├── system/v1.txt           # ReAct system prompt (workflow instructions + tool format)
-│   ├── requirement_extraction/v1.txt
-│   ├── draft_section/v1.txt
-│   └── self_check/v1.txt
 ├── app/
 │   ├── main.py                 # FastAPI app factory, lifespan, router registration
 │   ├── api/
@@ -331,6 +327,7 @@ bidpilot/
 │   │   ├── doc_parser.py       # parse_pdf_to_chunks: pypdf extraction + paragraph chunking
 │   │   ├── ted.py
 │   │   └── scheduler.py        # + ingest_awards_pipeline, awards cron job
+│   │   ├── eligibility_rules.yaml
 │   ├── matching/
 │   │   ├── eligibility.py
 │   │   └── matcher.py
@@ -356,8 +353,6 @@ bidpilot/
 │       ├── chroma.py           # tenders corpus
 │       └── tender_docs.py      # tender_docs corpus: upsert_chunks, query_tender_docs,
 │                               #   get_all_tender_chunks, has_tender_docs
-├── config/
-│   └── eligibility_rules.yaml
 ├── tests/
 │   ├── conftest.py
 │   ├── test_diavgeia_normalize.py

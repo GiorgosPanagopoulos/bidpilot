@@ -14,7 +14,7 @@ from app.models.tender import Tender
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_CONFIG_PATH = Path(__file__).parent.parent.parent / "config" / "eligibility_rules.yaml"
+_DEFAULT_CONFIG_PATH = Path(__file__).parent / "eligibility_rules.yaml"
 
 _DEFAULTS: dict[str, Any] = {
     "min_turnover_ratio": 1.0,

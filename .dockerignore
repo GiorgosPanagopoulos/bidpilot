@@ -1,0 +1,15 @@
+# Allowlist: only what the image needs
+*
+!pyproject.toml
+!constraints.txt
+!app/
+!agent/
+!llm/
+!scripts/
+
+# Never ship secrets or caches, even inside allowed dirs
+**/.env
+**/.env.*
+**/__pycache__
+**/*.py[cod]
+**/.DS_Store
