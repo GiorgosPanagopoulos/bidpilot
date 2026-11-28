@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from decimal import Decimal
 
@@ -29,7 +30,10 @@ async def list_awards(
 ) -> list[Award]:
     query: dict = {}
     if cpv:
-        query["cpv_codes"] = cpv
+        # Hierarchical: 72000000 matches any 72xxxxxx code
+        prefix = cpv.strip().rstrip("0")
+        prefix = cpv.strip()[: max(len(prefix), 2)]
+        query["cpv_codes"] = {"$regex": f"^{re.escape(prefix)}"}
     if contracting_authority:
         query["contracting_authority"] = {"$regex": contracting_authority, "$options": "i"}
     if supplier_name:

@@ -11,101 +11,138 @@ from app.models.award import Award, AwardSource, RawAward
 
 logger = logging.getLogger(__name__)
 
-# ΔΙΑΥΓΕΙΑ opendata REST API — contract/award decision search
-# TODO: verify exact base URL path against live ΔΙΑΥΓΕΙΑ opendata documentation
+# ΔΙΑΥΓΕΙΑ opendata API, verified against live responses 28 Nov 2026.
 _BASE_URL = "https://diavgeia.gov.gr/opendata"
-_SEARCH_PATH = "/search"
+_SEARCH_PATH = "/search.json"
+_ORG_PATH = "/organizations/{uid}.json"
 
-# Decision type codes that represent contract awards on ΔΙΑΥΓΕΙΑ.
-# TODO: verify this list is exhaustive against live API decision-type catalogue
-_AWARD_TYPES = ["ΣΣ", "ΑΝΑΘΕΣΗ", "ΚΑΤΑΚΥΡΩΣΗ"]
+# Δ.1 = ΑΝΑΘΕΣΗ ΕΡΓΩΝ / ΠΡΟΜΗΘΕΙΩΝ / ΥΠΗΡΕΣΙΩΝ / ΜΕΛΕΤΩΝ, Δ.2.2 = ΚΑΤΑΚΥΡΩΣΗ
+_AWARD_TYPES = ["Δ.1", "Δ.2.2"]
+_PAGE_SIZE = 500
+# Δ.1 runs ~1.500/day; 60 days stays well under this.
+_MAX_PAGES = 400
+
+
+def cpv_division(code: str) -> str:
+    return code[:2]
+
+
+def _clean_cpv(code: object) -> str | None:
+    # "50112100-4" -> "50112100" (drop the check digit)
+    s = str(code).strip().split("-")[0]
+    return s if len(s) == 8 and s.isdigit() else None
+
+
+def _cpvs(payload: dict) -> list[str]:
+    raw = (payload.get("extraFieldValues") or {}).get("cpv") or []
+    if isinstance(raw, str):
+        raw = [raw]
+    return [c for c in (_clean_cpv(x) for x in raw) if c]
 
 
 class DiavgeiaSource:
-    def __init__(self, base_url: str | None = None) -> None:
+    def __init__(
+        self,
+        base_url: str | None = None,
+        timeout: float = 30,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
         self._base = (base_url or _BASE_URL).rstrip("/")
+        self._timeout = timeout
+        self._transport = transport
 
-    async def _search(self, params: dict) -> list[dict]:
-        url = f"{self._base}{_SEARCH_PATH}"
+    async def _get(self, client: httpx.AsyncClient, path: str, params: dict | None = None) -> dict:
         try:
-            async with httpx.AsyncClient(timeout=30) as client:
-                resp = await client.get(url, params=params)
-                resp.raise_for_status()
-                data = resp.json()
-                # TODO: verify top-level result key name in live API response
-                return data.get("decisions", data.get("results", []))
+            resp = await client.get(f"{self._base}{path}", params=params)
+            resp.raise_for_status()
+            data: dict = resp.json()
+            return data
         except httpx.HTTPStatusError as exc:
             raise SourceUnavailableError(f"ΔΙΑΥΓΕΙΑ API error {exc.response.status_code}") from exc
         except httpx.RequestError as exc:
             raise SourceUnavailableError(f"ΔΙΑΥΓΕΙΑ network error: {exc}") from exc
 
-    async def fetch(self, since: datetime) -> list[RawAward]:
+    async def fetch(self, since: datetime, divisions: set[str] | None = None) -> list[RawAward]:
+        """Published award decisions since `since`. With `divisions`, only those whose CPV
+        codes fall in one of those 2-digit divisions; decisions without CPV are dropped."""
         since_str = since.strftime("%Y-%m-%d")
-        all_raw: list[RawAward] = []
-        for decision_type in _AWARD_TYPES:
-            params = {
-                "type": decision_type,
-                "from_date": since_str,
-                "page": 0,
-                "size": 500,
-            }
+        kept: list[dict] = []
+        async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
+            for decision_type in _AWARD_TYPES:
+                for page in range(_MAX_PAGES):
+                    params = {
+                        "type": decision_type,
+                        "from_date": since_str,
+                        "page": page,
+                        "size": _PAGE_SIZE,
+                    }
+                    try:
+                        data = await self._get(client, _SEARCH_PATH, params)
+                    except SourceUnavailableError:
+                        raise
+                    except Exception as exc:
+                        raise AwardIngestionError(str(exc)) from exc
+                    records = data.get("decisions") or []
+                    for r in records:
+                        if r.get("status", "PUBLISHED") != "PUBLISHED":
+                            continue
+                        if divisions is not None:
+                            codes = _cpvs(r)
+                            if not codes or not {cpv_division(c) for c in codes} & divisions:
+                                continue
+                        kept.append(r)
+                    if len(records) < _PAGE_SIZE:
+                        break
+                else:
+                    logger.warning("diavgeia %s: stopped at %d pages", decision_type, _MAX_PAGES)
+            labels = await self._org_labels(client, {str(r.get("organizationId")) for r in kept})
+        for r in kept:
+            r["organizationLabel"] = labels.get(str(r.get("organizationId")))
+        return [RawAward(source=AwardSource.DIAVGEIA, payload=r) for r in kept]
+
+    async def _org_labels(self, client: httpx.AsyncClient, uids: set[str]) -> dict[str, str]:
+        labels: dict[str, str] = {}
+        for uid in uids:
+            if not uid or uid == "None":
+                continue
             try:
-                records = await self._search(params)
-            except SourceUnavailableError:
-                raise
-            except Exception as exc:
-                raise AwardIngestionError(str(exc)) from exc
-            all_raw.extend(RawAward(source=AwardSource.DIAVGEIA, payload=r) for r in records)
-        return all_raw
+                data = await self._get(client, _ORG_PATH.format(uid=uid))
+            except SourceUnavailableError as exc:
+                logger.warning("diavgeia org %s: %s", uid, exc)
+                continue
+            if data.get("label"):
+                labels[uid] = str(data["label"])
+        return labels
 
     def normalize(self, raw: RawAward) -> Award:
         p = raw.payload
-        # TODO: verify "ada" is the stable unique decision identifier in live responses
-        ada = str(p.get("ada", p.get("id", "")))
-        # TODO: verify issuer structure — live API may nest it as {"uid": ..., "label": ...}
-        issuer = p.get("issuer") or {}
-        if isinstance(issuer, dict):
-            contracting_authority = issuer.get("label") or "Unknown"
-        else:
-            contracting_authority = str(issuer) or "Unknown"
-        # TODO: verify extraFields structure for supplier and financial data
-        extra: dict = p.get("extraFields") or {}
-        supplier_name = str(extra.get("supplierName", extra.get("supplier_name", "Unknown")))
-        supplier_vat = _coerce_str(extra.get("supplierVat", extra.get("supplier_vat")))
-        # TODO: verify amount field name — live API may use "amountWithVat" or "totalAmount"
-        award_value = _parse_decimal(
-            extra.get("amountWithVat", extra.get("totalAmount", "0"))
-        ) or Decimal("0")
-        currency = str(extra.get("currency", "EUR")) or "EUR"
-        # TODO: verify publishedDate format in live responses (ISO 8601 or epoch ms)
-        award_date = _parse_date(p.get("publishedDate") or p.get("award_date"))
-        # TODO: verify CPV code field name in extraFields
-        cpv_raw = extra.get("cpvCode", extra.get("cpv_codes", []))
-        if isinstance(cpv_raw, str):
-            cpv_codes = [cpv_raw] if cpv_raw else []
-        elif isinstance(cpv_raw, list):
-            cpv_codes = [str(c) for c in cpv_raw]
-        else:
-            cpv_codes = []
-        # TODO: verify NUTS field presence and structure in live API responses
-        nuts_raw = extra.get("nuts", [])
-        nuts = [str(n) for n in nuts_raw] if isinstance(nuts_raw, list) else []
-        raw_doc_uri_str = str(p.get("documentUrl", ""))
-        raw_doc_uri: str | None = raw_doc_uri_str if raw_doc_uri_str else None
-
+        ada = str(p.get("ada") or "")
+        if not ada:
+            raise AwardIngestionError("decision without ada")
+        extra: dict = p.get("extraFieldValues") or {}
+        amount = extra.get("awardAmount") or {}
+        value = _parse_decimal(amount.get("amount")) if isinstance(amount, dict) else None
+        if value is None:
+            raise AwardIngestionError(f"decision {ada} has no award amount")
+        persons = extra.get("person") or []
+        first = persons[0] if isinstance(persons, list) and persons else {}
+        supplier_name = str(first.get("name") or "").strip() or "Άγνωστος ανάδοχος"
+        supplier_vat = _coerce_str(first.get("afm"))
+        authority = p.get("organizationLabel") or f"Φορέας {p.get('organizationId', '?')}"
+        doc_url = _coerce_str(p.get("documentUrl") or p.get("url"))
         return Award(
             id=f"diavgeia-{ada}",
             source="DIAVGEIA",
-            cpv_codes=cpv_codes,
-            contracting_authority=contracting_authority,
+            cpv_codes=_cpvs(p),
+            contracting_authority=str(authority),
             supplier_name=supplier_name,
             supplier_vat=supplier_vat,
-            award_value=award_value,
-            currency=currency,
-            award_date=award_date,
-            nuts=nuts,
-            tender_ref=ada if ada else None,
-            raw_doc_uri=raw_doc_uri,
+            award_value=value,
+            currency=str(amount.get("currency") or "EUR"),
+            award_date=_parse_date(p.get("issueDate")),
+            nuts=[],
+            tender_ref=ada,
+            raw_doc_uri=doc_url,
         )
 
 

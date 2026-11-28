@@ -9,6 +9,7 @@ from app.core.settings import settings
 from app.ingestion.diavgeia import DiavgeiaSource
 from app.ingestion.ted import TEDSource
 from app.repositories.awards import upsert_award
+from app.repositories.companies import list_cpv_divisions
 from app.repositories.tenders import delete_superseded, upsert_tender
 from app.vectorstore.tender_vectors import vector_fields
 
@@ -38,8 +39,13 @@ async def ingest_pipeline(since: datetime | None = None) -> int:
 async def ingest_awards_pipeline(since: datetime | None = None) -> int:
     if since is None:
         since = datetime.now(UTC) - timedelta(days=1)
+    # Diavgeia publishes ~1.500 award decisions a day; keep only the divisions our companies bid in.
+    divisions = await list_cpv_divisions()
+    if not divisions:
+        logger.warning("no company CPV codes, skipping award ingest")
+        return 0
     source = DiavgeiaSource()
-    raw_list = await source.fetch(since)
+    raw_list = await source.fetch(since, divisions=divisions)
     count = 0
     for raw in raw_list:
         try:

@@ -16,9 +16,9 @@ set -euo pipefail
 
 RG=${RG:-rg-bidpilot}
 LOC=${LOC:-germanywestcentral}
-SWA_LOC=${SWA_LOC:-westeurope}
+SWA_LOC=${SWA_LOC:-eastus2}   # SWA Free: westeurope not accepting new customers (28 Nov 2026); content is global anyway
 CAE_RG=${CAE_RG:-rg-procureai}         # reuse ProcureAI's Container Apps environment + Log Analytics
-KV_NAME=${KV_NAME:-kv-bidpilot-gp}
+KV_NAME=${KV_NAME:-kv-bidpilot7392}
 ID_NAME=${ID_NAME:-id-bidpilot}
 APP=${APP:-ca-bidpilot-backend}
 JOB=${JOB:-caj-bidpilot-ingest}

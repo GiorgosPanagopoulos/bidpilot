@@ -39,3 +39,9 @@ async def get_company(company_id: str) -> CompanyProfile:
     if not doc:
         raise NotFoundError(f"company {company_id} not found")
     return _from_doc(doc)
+
+
+async def list_cpv_divisions() -> set[str]:
+    """2-digit CPV divisions across all company profiles (scope for award ingest)."""
+    codes = await get_db()[COLLECTION].distinct("cpv_codes")
+    return {str(c)[:2] for c in codes if c and len(str(c)) >= 2}
