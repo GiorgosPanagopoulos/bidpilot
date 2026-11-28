@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.routers import analytics, auth, awards, companies, drafts, matches, tenders
 from app.core.exceptions import BidPilotError, bidpilot_exception_handler
@@ -10,7 +11,7 @@ from app.core.logging import configure_logging
 from app.core.settings import settings
 from app.ingestion.scheduler import start_scheduler, stop_scheduler
 from app.repositories.demo_usage import ensure_demo_indexes
-from app.repositories.mongo import close_client
+from app.repositories.mongo import close_client, get_client
 from app.repositories.users import ensure_user_indexes
 from app.vectorstore.tender_docs import ensure_chunk_index
 
@@ -27,7 +28,8 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         # A Mongo hiccup on cold start shouldn't keep the app down; indexes already exist after first boot.
         logger.warning("index setup failed: %s", exc)
-    start_scheduler()
+    if settings.scheduler_enabled:
+        start_scheduler()
     yield
     stop_scheduler()
     await close_client()
@@ -58,3 +60,13 @@ app.include_router(analytics.router)
 @app.get("/health")
 async def health() -> dict:
     return {"status": "ok"}
+
+
+@app.get("/health/ready")
+async def health_ready() -> JSONResponse:
+    try:
+        await get_client().admin.command("ping")
+    except Exception as exc:
+        logger.warning("readiness: mongo ping failed: %s", exc)
+        return JSONResponse({"status": "unavailable", "mongo": "error"}, status_code=503)
+    return JSONResponse({"status": "ok", "mongo": "ok"})

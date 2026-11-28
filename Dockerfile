@@ -46,5 +46,5 @@ COPY scripts ./scripts
 
 USER app
 EXPOSE 8000
-# Single worker: the ingest scheduler runs in-process
+# Single worker: the in-process scheduler (SCHEDULER_ENABLED) must not run twice
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

@@ -32,6 +32,8 @@ class Settings(BaseSettings):
 
     # ingestion schedule (cron expression)
     ingest_cron: str = Field("0 6 * * *", alias="INGEST_CRON")
+    # off in prod: scale-to-zero never wakes for a cron, a Container Apps Job runs the ingest
+    scheduler_enabled: bool = Field(True, alias="SCHEDULER_ENABLED")
 
     log_level: str = Field("INFO", alias="LOG_LEVEL")
 

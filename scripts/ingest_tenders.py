@@ -1,6 +1,9 @@
 """Fetch TED notices into MongoDB without the API (no admin token needed).
 
     python scripts/ingest_tenders.py --days 60
+    python scripts/ingest_tenders.py --days 2 --awards   # tenders + Diavgeia awards
+
+Defaults come from INGEST_DAYS / INGEST_AWARDS, so the cron job needs no flags.
 
 Same pipeline as POST /tenders/ingest. Also the entrypoint for the ingest cron job.
 """
@@ -9,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,21 +20,43 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.core.logging import configure_logging  # noqa: E402
-from app.ingestion.scheduler import ingest_pipeline  # noqa: E402
+from app.ingestion.scheduler import ingest_awards_pipeline, ingest_pipeline  # noqa: E402
 from app.repositories.mongo import close_client  # noqa: E402
 
 
 async def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--days", type=int, default=1, choices=range(1, 61), metavar="1-60")
+    parser.add_argument(
+        "--days",
+        type=int,
+        default=int(os.getenv("INGEST_DAYS", "1")),
+        choices=range(1, 61),
+        metavar="1-60",
+    )
+    parser.add_argument(
+        "--awards",
+        action="store_true",
+        default=os.getenv("INGEST_AWARDS", "").lower() in ("1", "true", "yes"),
+        help="also ingest Diavgeia awards",
+    )
     args = parser.parse_args()
     configure_logging()
+    since = datetime.now(UTC) - timedelta(days=args.days)
+    failed = False
     try:
-        count = await ingest_pipeline(since=datetime.now(UTC) - timedelta(days=args.days))
+        count = await ingest_pipeline(since=since)
+        print(f"ingested {count} tenders ({args.days} days)")
+        if args.awards:
+            # Awards failing must not hide a good tender run, but the job exits non-zero.
+            try:
+                awards = await ingest_awards_pipeline(since=since)
+                print(f"ingested {awards} awards ({args.days} days)")
+            except Exception as exc:
+                print(f"awards ingest failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+                failed = True
     finally:
         await close_client()
-    print(f"ingested {count} tenders ({args.days} days)")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
