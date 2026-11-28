@@ -21,3 +21,4 @@ frontend/dist/
 
 # local env overrides
 *.local
+.env.atlas
