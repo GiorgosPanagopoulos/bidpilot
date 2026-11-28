@@ -1,15 +1,19 @@
-from app.vectorstore.embeddings import FastEmbedFunction, collection_suffix
+from app.vectorstore.embeddings import FastEmbedder, cosine, model_slug
 
 
-def test_collection_suffix_is_chroma_safe():
+def test_model_slug():
     assert (
-        collection_suffix("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
+        model_slug("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
         == "paraphrase-multilingual-minilm-l12-v2"
     )
-    assert collection_suffix("org/Model v1 (int8)") == "model-v1--int8"
+    assert model_slug("org/Model v1 (int8)") == "model-v1--int8"
 
 
-def test_fastembed_function_loads_model_lazily():
-    ef = FastEmbedFunction("some/model")
-    assert ef._model is None
-    assert ef.get_config() == {"model_name": "some/model"}
+def test_fastembedder_loads_model_lazily():
+    assert FastEmbedder("some/model")._model is None
+
+
+def test_cosine_handles_zero_vectors_and_empty_input():
+    sims = cosine([[1.0, 0.0], [0.0, 0.0]], [1.0, 0.0])
+    assert sims.tolist() == [1.0, 0.0]
+    assert cosine([], [1.0]).size == 0

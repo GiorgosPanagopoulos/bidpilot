@@ -25,13 +25,18 @@ async def get_tenders_by_ids(tender_ids: list[str]) -> dict[str, Tender]:
     return found
 
 
-async def upsert_tender(tender: Tender) -> Tender:
+async def upsert_tender(tender: Tender, vector: dict | None = None) -> Tender:
+    """Replace the tender document. Pass `vector` (embedding fields) to keep it in the same write."""
     doc = tender.model_dump()
     doc["_id"] = doc.pop("id")
     if doc.get("budget") is not None:
         doc["budget"] = str(doc["budget"])
     if doc.get("deadline"):
         doc["deadline"] = tender.deadline.isoformat()
+        # numeric copy for the vector search filter, which has no ISO-string range
+        doc["deadline_ts"] = int(tender.deadline.timestamp())
+    if vector:
+        doc.update(vector)
     await get_db()[COLLECTION].replace_one({"_id": doc["_id"]}, doc, upsert=True)
     return tender
 

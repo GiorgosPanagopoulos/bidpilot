@@ -87,6 +87,10 @@ class FakeCollection:
         _check_bson(doc)
         self.docs.append(copy.deepcopy(doc))
 
+    async def insert_many(self, docs: list[dict[str, Any]]) -> None:
+        for doc in docs:
+            await self.insert_one(doc)
+
     async def replace_one(
         self, filt: dict[str, Any], doc: dict[str, Any], upsert: bool = False
     ) -> None:

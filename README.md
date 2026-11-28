@@ -22,7 +22,6 @@
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![LangChain](https://img.shields.io/badge/LangChain-0.2-1C3C3C?style=for-the-badge)](https://python.langchain.com)
-[![ChromaDB](https://img.shields.io/badge/ChromaDB-0.5-FF6B35?style=for-the-badge)](https://trychroma.com)
 [![MongoDB Atlas](https://img.shields.io/badge/MongoDB_Atlas-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](https://mongodb.com/atlas)
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://typescriptlang.org)
@@ -49,7 +48,7 @@ Built on the same production architecture as ProcureAI: ContextVar multi-tenancy
 |---------|-------------|
 | Tender Ingestion | Fetches and normalises TED eForms API v3 notices into a canonical `Tender` model with CPV codes, NUTS regions, budget, and deadline |
 | TED Connector | Async `TEDSource` with configurable base URL, date-range fetch, and typed normalisation with graceful fallbacks |
-| Shared Vector Corpus | ChromaDB persistent store holds all ingested tenders; every company profile queries against the single shared corpus |
+| Shared Vector Corpus | Tender embeddings live on the tender documents in MongoDB and are searched with Atlas Vector Search; every company profile queries the same shared corpus |
 | Hybrid Matcher | Two-stage pipeline: semantic cosine-distance retrieval (top-k) followed by rule re-ranking on CPV ratio, NUTS match, and budget feasibility |
 | Explainable Reasons | Every `MatchResult` carries a `reasons[]` list so no match is silently promoted or dropped |
 | Declarative Eligibility Engine | YAML-driven `EligibilityEngine` enforces financial capacity (hard), minimum lead days (hard), exclusion flag overlap (hard), and technical coverage (soft warning) |
@@ -92,8 +91,8 @@ graph TD
     end
 
     subgraph VectorStore
-        CHROMA[("ChromaDB\nShared Corpus\ntenders collection")]
-        TDOCS[("ChromaDB\nShared Corpus\ntender_docs collection")]
+        TVEC[("Atlas Vector Search\ntenders.embedding\nindex tender_embedding")]
+        TDOCS[("MongoDB\ntender_chunks\nper-tender cosine")]
     end
 
     subgraph HybridMatcher["Hybrid Matcher"]
@@ -122,14 +121,14 @@ graph TD
     DIAVGEIA -->|async fetch| AWARDS_PIPE
     SCHED -->|triggers| PIPE
     SCHED -->|triggers| AWARDS_PIPE
-    PIPE -->|upsert_tender_embedding| CHROMA
+    PIPE -->|vector_fields| TVEC
     PIPE -->|upsert_tender| MONGO
     AWARDS_PIPE -->|upsert_award| MONGO
 
     DOCPIPE -->|upsert_chunks| TDOCS
 
     PROFILE["CompanyProfile\nCPV, NUTS, turnover, tags"] -->|build_query| SEM
-    SEM -->|cosine distance| CHROMA
+    SEM -->|$vectorSearch| TVEC
     SEM --> RERANK
     RERANK --> ELIG
     ELIG --> RESULT["MatchResult\nscore + reasons + eligibility"]
@@ -168,7 +167,7 @@ graph TD
 | ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white) | **FastAPI 0.111** | REST API, dependency injection, lifespan hooks, global exception handler |
 | ![LangChain](https://img.shields.io/badge/LangChain-1C3C3C?style=for-the-badge) | **LangChain + langchain-anthropic** | ReAct agent (`create_react_agent`), tool definitions, chat model interface |
 | ![Anthropic](https://img.shields.io/badge/Anthropic_Claude-D97757?style=for-the-badge) | **Anthropic Claude** | LLM for requirement extraction, section drafting, and self-check (model configurable via `AGENT_MODEL`) |
-| ![ChromaDB](https://img.shields.io/badge/ChromaDB-FF6B35?style=for-the-badge) | **ChromaDB 0.5** | Persistent local vector store: `tenders` corpus for matching, `tender_docs` corpus for RAG drafting |
+| ![MongoDB](https://img.shields.io/badge/Atlas_Vector_Search-47A248?style=for-the-badge) | **Atlas Vector Search** | Tender embeddings on the `tenders` documents for matching; `tender_chunks` holds document chunks for RAG drafting (cosine per tender, no index) |
 | ![MongoDB](https://img.shields.io/badge/MongoDB_Atlas-47A248?style=for-the-badge&logo=mongodb&logoColor=white) | **MongoDB Atlas + Motor 3** | Async document persistence: companies, tenders, matches, bid_drafts, audit log |
 | ![APScheduler](https://img.shields.io/badge/APScheduler-3.10-808080?style=for-the-badge) | **APScheduler 3.10** | AsyncIOScheduler driving the cron-based tender ingestion pipeline |
 | ![Pydantic](https://img.shields.io/badge/Pydantic_v2-E92063?style=for-the-badge&logo=pydantic&logoColor=white) | **Pydantic v2** | Data validation and typed settings via pydantic-settings |
@@ -251,7 +250,6 @@ uvicorn app.main:app --reload
 | `ANTHROPIC_API_KEY` | Anthropic API key for Claude LLM | **Yes** | |
 | `MONGODB_URI` | MongoDB Atlas connection string | **Yes** | |
 | `MONGO_DB_NAME` | MongoDB database name | No | `bidpilot` |
-| `CHROMA_PATH` | File system path for ChromaDB persistence | No | `./chroma_data` |
 | `TED_API_BASE` | TED eForms API v3 base URL | No | `https://api.ted.europa.eu/v3` |
 | `WEIGHT_SEMANTIC` | Semantic score weight in final match score | No | `0.6` |
 | `WEIGHT_RULE` | Rule re-rank score weight in final match score | No | `0.4` |
@@ -295,9 +293,9 @@ All endpoints accept the optional `X-Company-Id` header for multi-tenant context
 ```
 bidpilot/
 ├── agent/
-│   ├── prompts/                # system, requirement_extraction, draft_section, self_check (v1.txt each)
 │   ├── executor.py             # run_drafting_agent: create_react_agent + AgentExecutor, trace builder
 │   ├── prompt.py               # PromptLoader singleton (hot-reloadable file-based versioned prompts)
+│   ├── prompts/                # system, requirement_extraction, draft_section, self_check (v1.txt each)
 │   └── tools.py                # Five @tool functions: extract_requirements, analyze_gaps,
 │                               #   retrieve_clauses, draft_section, self_check
 ├── llm/
@@ -327,9 +325,9 @@ bidpilot/
 │   │   ├── doc_parser.py       # parse_pdf_to_chunks: pypdf extraction + paragraph chunking
 │   │   ├── ted.py
 │   │   └── scheduler.py        # + ingest_awards_pipeline, awards cron job
-│   │   ├── eligibility_rules.yaml
 │   ├── matching/
 │   │   ├── eligibility.py
+│   │   ├── eligibility_rules.yaml
 │   │   └── matcher.py
 │   ├── models/
 │   │   ├── award.py            # RawAward, Award, PricingStats, SupplierWinRate,
@@ -350,8 +348,9 @@ bidpilot/
 │   ├── services/
 │   │   └── analytics.py        # compute_pricing_stats, compute_win_rates, compute_trends
 │   └── vectorstore/
-│       ├── chroma.py           # tenders corpus
-│       └── tender_docs.py      # tender_docs corpus: upsert_chunks, query_tender_docs,
+│       ├── embeddings.py       # fastembed model, async embed, cosine
+│       ├── tender_vectors.py   # tender vectors, $vectorSearch, ensure_vector_index
+│       └── tender_docs.py      # tender_chunks: upsert_chunks, query_tender_docs,
 │                               #   get_all_tender_chunks, has_tender_docs
 ├── tests/
 │   ├── conftest.py

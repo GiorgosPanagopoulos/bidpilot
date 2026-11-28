@@ -67,6 +67,6 @@ async def ingest_doc(
     if not chunks:
         raise DocumentParsingError(f"no text extracted from document for tender {tender_id}")
 
-    upsert_chunks(chunks)
+    await upsert_chunks(chunks)
     fire_and_forget("tenders.ingest_doc", {"tender_id": tender_id, "chunks": len(chunks)})
     return {"tender_id": tender_id, "chunks_ingested": len(chunks)}

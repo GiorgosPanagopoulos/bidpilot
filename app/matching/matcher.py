@@ -12,7 +12,7 @@ from app.models.company import CompanyProfile
 from app.models.match import EligibilityCheck, MatchResult
 from app.models.tender import Tender, TenderStatus
 from app.repositories.tenders import find_open_tender_ids
-from app.vectorstore.chroma import query_tenders, semantic_scores
+from app.vectorstore.tender_vectors import query_tenders, semantic_scores
 
 NO_CPV_OVERLAP = "καμία επικάλυψη CPV"
 LOW_CPV_COVERAGE = "μικρή επικάλυψη CPV"
@@ -153,11 +153,8 @@ async def _candidate_ids(profile: CompanyProfile, query: str | None) -> list[str
     by_cpv = await find_open_tender_ids(
         cpv_candidate_filter(profile.cpv_codes), limit=settings.match_max_candidates
     )
-    open_only = {"deadline_ts": {"$gt": int(datetime.now(UTC).timestamp())}}
     by_text = (
-        [c["id"] for c in query_tenders(query, top_k=settings.match_top_k, where=open_only)]
-        if query
-        else []
+        [c["id"] for c in await query_tenders(query, top_k=settings.match_top_k)] if query else []
     )
     return list(dict.fromkeys([*by_cpv, *by_text]))
 
@@ -166,7 +163,7 @@ async def run_matching(profile: CompanyProfile) -> list[MatchResult]:
     query = _build_query(profile)
     try:
         ids = await _candidate_ids(profile, query)
-        scored = semantic_scores(query, ids)
+        scored = await semantic_scores(query, ids)
     except Exception as exc:
         raise MatchingError(f"candidate retrieval failed: {exc}") from exc
 

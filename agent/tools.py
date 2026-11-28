@@ -139,7 +139,7 @@ async def _extract_requirements_logic(tender_id: str, llm: Any = None) -> Requir
     if llm is None:
         llm = get_drafting_llm()
 
-    chunks = get_all_tender_chunks(tender_id)
+    chunks = await get_all_tender_chunks(tender_id)
     if not chunks:
         raise RequirementExtractionError(
             f"no document chunks for tender {tender_id}; ingest the document first"
@@ -227,7 +227,7 @@ async def _draft_section_logic(
         for item in relevant
     )
 
-    clauses = query_tender_docs(tender_id, section_title, top_k=5)
+    clauses = await query_tender_docs(tender_id, section_title, top_k=5)
     clauses_text = "\n\n".join(f"[{c['metadata']['locator']}]: {c['text'][:400]}" for c in clauses)
 
     profile = await get_company(company_id)
@@ -356,7 +356,7 @@ async def retrieve_clauses(tender_id: str, query: str) -> str:
 
     Returns a JSON array of ProposalCitation objects.
     """
-    results = query_tender_docs(tender_id, query, top_k=5)
+    results = await query_tender_docs(tender_id, query, top_k=5)
     citations = [
         ProposalCitation(
             tender_id=tender_id,

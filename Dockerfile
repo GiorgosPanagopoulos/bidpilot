@@ -36,15 +36,13 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     EMBEDDING_MODEL=${EMBEDDING_MODEL} \
     EMBEDDING_CACHE_DIR=/opt/models \
-    HF_HUB_OFFLINE=1 \
-    CHROMA_PATH=/app/data/chroma
+    HF_HUB_OFFLINE=1
 
 RUN useradd --create-home --uid 10001 app
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=builder /opt/models /opt/models
 WORKDIR /app
 COPY scripts ./scripts
-RUN mkdir -p /app/data/chroma && chown -R app:app /app/data
 
 USER app
 EXPOSE 8000

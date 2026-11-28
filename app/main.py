@@ -12,6 +12,7 @@ from app.ingestion.scheduler import start_scheduler, stop_scheduler
 from app.repositories.demo_usage import ensure_demo_indexes
 from app.repositories.mongo import close_client
 from app.repositories.users import ensure_user_indexes
+from app.vectorstore.tender_docs import ensure_chunk_index
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,7 @@ async def lifespan(app: FastAPI):
     try:
         await ensure_user_indexes()
         await ensure_demo_indexes()
+        await ensure_chunk_index()
     except Exception as exc:
         # A Mongo hiccup on cold start shouldn't keep the app down; indexes already exist after first boot.
         logger.warning("index setup failed: %s", exc)

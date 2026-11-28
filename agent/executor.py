@@ -63,7 +63,7 @@ async def run_drafting_agent(company_id: str, tender_id: str) -> BidDraft:
 
     Raises DraftingError if the tender has no ingested document or the agent fails.
     """
-    if not has_tender_docs(tender_id):
+    if not await has_tender_docs(tender_id):
         raise DocumentNotIngestedError(
             f"tender {tender_id} has no ingested document; "
             f"POST /tenders/{tender_id}/ingest-doc first"

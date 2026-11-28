@@ -1,96 +1,67 @@
+"""Tender document chunks in MongoDB. Retrieval is scoped to one tender, so cosine runs in
+numpy over that tender's chunks and needs no vector index."""
+
 from __future__ import annotations
 
-import logging
 from typing import Any
 
-import chromadb
-from chromadb import Collection
-from chromadb.api import ClientAPI
+from pymongo import ASCENDING
 
-from app.core.settings import settings
+from app.repositories.mongo import get_db
+from app.vectorstore.embeddings import cosine, current_model, embed
 
-logger = logging.getLogger(__name__)
-
-TENDER_DOCS_COLLECTION = "tender_docs"
-
-_client: ClientAPI | None = None
-_collection: Collection | None = None
+COLLECTION = "tender_chunks"
 
 
-def _get_collection() -> Collection:
-    global _client, _collection
-    if _collection is None:
-        _client = chromadb.PersistentClient(path=settings.chroma_path)
-        _collection = _client.get_or_create_collection(TENDER_DOCS_COLLECTION)
-    return _collection
+def _view(doc: dict[str, Any]) -> dict[str, Any]:
+    return {"id": doc["_id"], "text": doc["text"], "metadata": dict(doc.get("metadata") or {})}
 
 
-def upsert_chunks(chunks: list[dict[str, Any]]) -> None:
-    col = _get_collection()
-    col.upsert(
-        ids=[c["id"] for c in chunks],
-        documents=[c["text"] for c in chunks],
-        metadatas=[c["metadata"] for c in chunks],
-    )
-
-
-def get_all_tender_chunks(tender_id: str) -> list[dict[str, Any]]:
-    col = _get_collection()
-    try:
-        result = col.get(
-            where={"tender_id": tender_id},
-            include=["metadatas", "documents"],
-        )
-        ids: list[str] = result.get("ids") or []
-        docs: list[str] = result.get("documents") or []
-        raw_metas = result.get("metadatas") or []
-        metas: list[dict[str, Any]] = [dict(m) for m in raw_metas]
-        return [
-            {"id": id_, "text": doc, "metadata": meta} for id_, doc, meta in zip(ids, docs, metas)
-        ]
-    except Exception:
-        return []
-
-
-def query_tender_docs(
-    tender_id: str,
-    query_text: str,
-    top_k: int = 5,
-) -> list[dict[str, Any]]:
-    col = _get_collection()
-    try:
-        result = col.query(
-            query_texts=[query_text],
-            n_results=top_k,
-            where={"tender_id": tender_id},
-            include=["metadatas", "documents", "distances"],
-        )
-    except Exception:
-        return []
-
-    raw_ids = result.get("ids") or [[]]
-    raw_docs = result.get("documents") or [[]]
-    raw_metas = result.get("metadatas") or [[]]
-    raw_dists = result.get("distances") or [[]]
-
-    if not raw_ids[0]:
-        return []
-
-    return [
+async def upsert_chunks(chunks: list[dict[str, Any]]) -> None:
+    """Replace the stored chunks of every tender in `chunks` (re-ingest never duplicates)."""
+    if not chunks:
+        return
+    vectors = await embed([c["text"] for c in chunks])
+    model = current_model()
+    docs = [
         {
-            "id": id_,
-            "text": doc,
-            "metadata": dict(meta),
-            "distance": dist,
+            "_id": c["id"],
+            "tender_id": c["metadata"]["tender_id"],
+            "seq": i,
+            "text": c["text"],
+            "metadata": c["metadata"],
+            "embedding": vec,
+            "embedding_model": model,
         }
-        for id_, doc, meta, dist in zip(raw_ids[0], raw_docs[0], raw_metas[0], raw_dists[0])
+        for i, (c, vec) in enumerate(zip(chunks, vectors))
     ]
+    col = get_db()[COLLECTION]
+    tender_ids = sorted({d["tender_id"] for d in docs})
+    await col.delete_many({"tender_id": {"$in": tender_ids}})
+    await col.insert_many(docs)
 
 
-def has_tender_docs(tender_id: str) -> bool:
-    col = _get_collection()
-    try:
-        result = col.get(where={"tender_id": tender_id}, limit=1, include=[])
-        return len(result.get("ids", [])) > 0
-    except Exception:
-        return False
+async def ensure_chunk_index() -> None:
+    await get_db()[COLLECTION].create_index([("tender_id", ASCENDING), ("seq", ASCENDING)])
+
+
+async def get_all_tender_chunks(tender_id: str) -> list[dict[str, Any]]:
+    cursor = get_db()[COLLECTION].find({"tender_id": tender_id}, {"embedding": 0}).sort("seq", 1)
+    return [_view(doc) async for doc in cursor]
+
+
+async def query_tender_docs(
+    tender_id: str, query_text: str, top_k: int = 5
+) -> list[dict[str, Any]]:
+    filt = {"tender_id": tender_id, "embedding_model": current_model()}
+    docs = [doc async for doc in get_db()[COLLECTION].find(filt)]
+    if not docs:
+        return []
+    q = (await embed([query_text]))[0]
+    sims = cosine([d["embedding"] for d in docs], q)
+    ranked = sorted(zip(docs, sims.tolist()), key=lambda p: p[1], reverse=True)[:top_k]
+    return [{**_view(d), "distance": 1.0 - s} for d, s in ranked]
+
+
+async def has_tender_docs(tender_id: str) -> bool:
+    return await get_db()[COLLECTION].find_one({"tender_id": tender_id}, {"_id": 1}) is not None
