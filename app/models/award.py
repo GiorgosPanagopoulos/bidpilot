@@ -8,6 +8,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+UNKNOWN_SUPPLIER = "Άγνωστος ανάδοχος"
+
 
 class AwardSource(StrEnum):
     DIAVGEIA = "DIAVGEIA"

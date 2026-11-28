@@ -4,7 +4,14 @@ from collections import defaultdict
 from decimal import Decimal
 from typing import Literal
 
-from app.models.award import Award, PricingStats, SupplierWinRate, TrendPoint, TrendSeries
+from app.models.award import (
+    UNKNOWN_SUPPLIER,
+    Award,
+    PricingStats,
+    SupplierWinRate,
+    TrendPoint,
+    TrendSeries,
+)
 
 _ZERO = Decimal("0")
 
@@ -76,6 +83,11 @@ def compute_win_rates(
     totals: dict[str, Decimal] = defaultdict(lambda: _ZERO)
     counts: dict[str, int] = defaultdict(int)
     vats: dict[str, str | None] = {}
+
+    # Decisions without a named contractor would otherwise top the chart as one "supplier".
+    awards = [a for a in awards if a.supplier_name != UNKNOWN_SUPPLIER]
+    if not awards:
+        return []
 
     for a in awards:
         key = a.supplier_name

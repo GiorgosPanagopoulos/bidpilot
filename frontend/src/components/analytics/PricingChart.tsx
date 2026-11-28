@@ -17,12 +17,12 @@ export function PricingChart({ stats }: { stats: PricingStats }) {
   if (stats.count === 0) return <NoData />;
 
   const data = [
-    { name: "Ελάχ.", value: stats.min ?? 0 },
-    { name: "P25", value: stats.p25 ?? 0 },
-    { name: "Διάμεσος", value: stats.median ?? 0 },
-    { name: "P75", value: stats.p75 ?? 0 },
-    { name: "Μέγ.", value: stats.max ?? 0 },
-  ];
+    { name: "Ελάχ.", value: stats.min },
+    { name: "P25", value: stats.p25 },
+    { name: "Διάμεσος", value: stats.median },
+    { name: "P75", value: stats.p75 },
+    { name: "Μέγ.", value: stats.max },
+  ].map((d) => ({ ...d, value: Math.max(d.value ?? 0, 1) })); // log scale needs > 0
 
   return (
     <div>
@@ -38,7 +38,11 @@ export function PricingChart({ stats }: { stats: PricingStats }) {
         <BarChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} stroke={CHART.grid} />
           <XAxis dataKey="name" tick={axisTick} axisLine={false} tickLine={false} />
+          {/* Award values span 4-5 orders of magnitude; linear hides everything below P75 */}
           <YAxis
+            scale="log"
+            domain={[1, "auto"]}
+            allowDataOverflow
             tickFormatter={formatCompact}
             tick={axisTick}
             axisLine={false}

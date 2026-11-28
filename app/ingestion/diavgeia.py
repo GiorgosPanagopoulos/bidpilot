@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 import httpx
 
 from app.core.exceptions import AwardIngestionError, SourceUnavailableError
-from app.models.award import Award, AwardSource, RawAward
+from app.models.award import UNKNOWN_SUPPLIER, Award, AwardSource, RawAward
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +126,7 @@ class DiavgeiaSource:
             raise AwardIngestionError(f"decision {ada} has no award amount")
         persons = extra.get("person") or []
         first = persons[0] if isinstance(persons, list) and persons else {}
-        supplier_name = str(first.get("name") or "").strip() or "Άγνωστος ανάδοχος"
+        supplier_name = str(first.get("name") or "").strip() or UNKNOWN_SUPPLIER
         supplier_vat = _coerce_str(first.get("afm"))
         authority = p.get("organizationLabel") or f"Φορέας {p.get('organizationId', '?')}"
         doc_url = _coerce_str(p.get("documentUrl") or p.get("url"))

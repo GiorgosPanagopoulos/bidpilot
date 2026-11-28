@@ -1,6 +1,6 @@
 import {
-  Area,
-  AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
   ResponsiveContainer,
   Tooltip,
@@ -16,26 +16,14 @@ export function TrendsChart({ series }: { series: TrendSeries | null }) {
 
   return (
     <ResponsiveContainer width="100%" height={240}>
-      <AreaChart data={series.points} margin={{ top: 4, right: 28, bottom: 0, left: 0 }}>
-        <defs>
-          <linearGradient id="accentFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={CHART.accent} stopOpacity={0.18} />
-            <stop offset="100%" stopColor={CHART.accent} stopOpacity={0} />
-          </linearGradient>
-        </defs>
+      {/* Bars, not a smoothed area: a few monthly counts must not read as a continuous trend */}
+      <BarChart data={series.points} margin={{ top: 4, right: 28, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke={CHART.grid} />
         <XAxis dataKey="period" tick={axisTick} axisLine={false} tickLine={false} />
         <YAxis tick={axisTick} axisLine={false} tickLine={false} width={36} allowDecimals={false} />
         <Tooltip formatter={(v: number) => [v, "Κατακυρώσεις"]} {...tooltipProps} />
-        <Area
-          type="monotone"
-          dataKey="count"
-          stroke={CHART.accent}
-          fill="url(#accentFill)"
-          strokeWidth={2}
-          dot={false}
-        />
-      </AreaChart>
+        <Bar dataKey="count" fill={CHART.accent} radius={[4, 4, 0, 0]} maxBarSize={48} />
+      </BarChart>
     </ResponsiveContainer>
   );
 }

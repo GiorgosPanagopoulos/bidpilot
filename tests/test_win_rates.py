@@ -79,3 +79,24 @@ def test_win_rates_single():
 
     assert len(rates) == 1
     assert rates[0].win_share == pytest.approx(1.0)
+
+
+def test_unknown_supplier_excluded():
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from app.models.award import UNKNOWN_SUPPLIER, Award
+    from app.services.analytics import compute_win_rates
+
+    def award(name: str) -> Award:
+        return Award(
+            source="DIAVGEIA",
+            contracting_authority="Φορέας",
+            supplier_name=name,
+            award_value=Decimal("100"),
+            award_date=datetime(2026, 11, 1, tzinfo=UTC),
+        )
+
+    rates = compute_win_rates([award(UNKNOWN_SUPPLIER), award(UNKNOWN_SUPPLIER), award("ΑΛΦΑ ΑΕ")])
+    assert [r.supplier_name for r in rates] == ["ΑΛΦΑ ΑΕ"]
+    assert rates[0].win_share == 1.0

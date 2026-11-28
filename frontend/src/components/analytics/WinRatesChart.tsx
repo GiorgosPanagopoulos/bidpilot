@@ -6,7 +6,7 @@ import { NoData } from "./NoData";
 export function WinRatesChart({ rates }: { rates: SupplierWinRate[] }) {
   if (rates.length === 0) return <NoData />;
 
-  const top = rates.slice(0, 10);
+  const top = rates.slice(0, 10).map((r) => ({ ...r, label: shorten(r.supplier_name) }));
 
   return (
     <ResponsiveContainer width="100%" height={Math.max(180, top.length * 34)}>
@@ -20,15 +20,25 @@ export function WinRatesChart({ rates }: { rates: SupplierWinRate[] }) {
         />
         <YAxis
           type="category"
-          dataKey="supplier_name"
+          dataKey="label"
           tick={{ ...axisTick, fontFamily: "Inter, sans-serif", fill: CHART.label }}
           axisLine={false}
           tickLine={false}
-          width={150}
+          width={190}
+          interval={0}
         />
-        <Tooltip formatter={(v: number) => [v, "Κατακυρώσεις"]} {...tooltipProps} />
+        <Tooltip
+          formatter={(v: number) => [v, "Κατακυρώσεις"]}
+          labelFormatter={(_, payload) => payload?.[0]?.payload?.supplier_name ?? ""}
+          {...tooltipProps}
+        />
         <Bar dataKey="awards_won" fill={CHART.accent} radius={[0, 4, 4, 0]} maxBarSize={20} />
       </BarChart>
     </ResponsiveContainer>
   );
+}
+
+// One line per bar; recharts wraps long Greek company names into overlapping lines.
+function shorten(name: string, max = 26): string {
+  return name.length > max ? `${name.slice(0, max - 1).trimEnd()}…` : name;
 }
