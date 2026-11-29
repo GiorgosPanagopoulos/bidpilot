@@ -10,7 +10,7 @@ export function AppShell() {
   return (
     <div className="min-h-screen bg-canvas">
       <Header />
-      <main className="mx-auto max-w-[1400px] px-6 py-6">
+      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
         <AnimatePresence mode="wait">
           <motion.div
             key={location.pathname}

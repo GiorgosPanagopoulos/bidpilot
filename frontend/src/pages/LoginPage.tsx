@@ -108,7 +108,7 @@ export function LoginPage() {
         </p>
       </aside>
 
-      <section className="relative flex items-center justify-center px-6 py-12">
+      <section className="relative flex items-start justify-center px-6 pb-12 pt-20 lg:items-center lg:py-12">
         <ThemeToggle className="absolute right-4 top-4" />
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-2.5 lg:hidden">

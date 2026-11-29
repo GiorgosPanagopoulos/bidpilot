@@ -27,7 +27,7 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-8 px-6">
+      <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-3 px-4 sm:gap-8 sm:px-6">
         <Logo />
 
         <nav className="flex h-full items-stretch gap-1" aria-label="Κύρια πλοήγηση">
@@ -36,6 +36,8 @@ export function Header() {
               key={to}
               to={to}
               end={to === "/"}
+              aria-label={label}
+              title={label}
               className={({ isActive }) =>
                 `relative flex items-center gap-2 px-3 text-sm font-medium transition-colors ${
                   isActive
@@ -45,7 +47,8 @@ export function Header() {
               }
             >
               <Icon size={16} strokeWidth={1.75} />
-              {label}
+              {/* Icon-only below sm, otherwise the header overflows a phone screen. */}
+              <span className="hidden sm:inline">{label}</span>
             </NavLink>
           ))}
         </nav>
@@ -60,7 +63,7 @@ export function Header() {
               <span className="hidden h-5 w-px bg-line md:block" />
               <div className="flex items-center gap-2 text-xs">
                 <span className="hidden text-muted lg:inline">{user.email}</span>
-                <span className="rounded-md bg-sunken px-1.5 py-0.5 font-medium text-ink-2">
+                <span className="hidden rounded-md bg-sunken px-1.5 py-0.5 font-medium text-ink-2 sm:inline">
                   {ROLE_LABEL[user.role]}
                 </span>
                 {user.is_demo && (

@@ -48,7 +48,8 @@ export function FeedPage() {
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[300px_1fr]">
-      <aside className="space-y-4 lg:sticky lg:top-20">
+      {/* On phones the tender list comes first; profile and filters follow it. */}
+      <aside className="order-last space-y-4 lg:sticky lg:top-20 lg:order-none">
         <CompanyPanel key={profileId ?? "none"} />
 
         {profileId && (
