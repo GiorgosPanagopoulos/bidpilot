@@ -43,7 +43,29 @@ Click **"Δοκιμή χωρίς λογαριασμό"** on the login page for o
 API docs: [ca-bidpilot-backend.kindsmoke-b2d9171c.germanywestcentral.azurecontainerapps.io/docs](https://ca-bidpilot-backend.kindsmoke-b2d9171c.germanywestcentral.azurecontainerapps.io/docs). The backend scales to zero, so the first request after idle can take a few seconds.
 
 <div align="center">
-<img src="docs/screenshots/login.png" width="900" alt="BidPilot login" />
+
+<img src="docs/screenshots/feed.png" width="900" alt="Tender feed: matched tenders with score, eligibility and reasons" />
+
+<em>Tender feed: open tenders ranked for the company, each with a semantic and rule score, eligibility and the reasons behind it.</em>
+
+<br/><br/>
+
+<img src="docs/screenshots/analytics.png" width="900" alt="Award analytics: prices, top suppliers, awards per month" />
+
+<em>Award analytics from ΔΙΑΥΓΕΙΑ: price distribution, most frequent suppliers (grouped by VAT number) and awards per month.</em>
+
+<br/><br/>
+
+<img src="docs/screenshots/login.png" width="900" alt="Login with one-click demo" />
+
+<em>Login with one-click demo access.</em>
+
+<br/><br/>
+
+<img src="docs/screenshots/feed-dark.png" width="900" alt="Tender feed in dark mode" />
+
+<em>Dark mode, following the system setting or a manual toggle.</em>
+
 </div>
 
 ---
