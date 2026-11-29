@@ -44,6 +44,10 @@ API docs: [ca-bidpilot-backend.kindsmoke-b2d9171c.germanywestcentral.azurecontai
 
 <div align="center">
 
+<img src="docs/screenshots/demo.gif" width="900" alt="Demo: one-click login, tender feed, tender workspace, analytics" />
+
+<br/><br/>
+
 <img src="docs/screenshots/feed.png" width="900" alt="Tender feed: matched tenders with score, eligibility and reasons" />
 
 <em>Tender feed: open tenders ranked for the company, each with a semantic and rule score, eligibility and the reasons behind it.</em>
