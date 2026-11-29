@@ -43,7 +43,7 @@ export function WorkspacePage() {
         <ArrowLeft size={14} />
         Διαγωνισμοί
       </Link>
-      <h1 className="mt-2 max-w-4xl text-xl font-semibold leading-snug tracking-tight text-ink">
+      <h1 className="mt-2 max-w-4xl text-base font-semibold leading-snug tracking-tight text-ink sm:text-xl">
         {tender.title}
       </h1>
 
