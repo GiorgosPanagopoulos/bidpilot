@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = Field(True, alias="SCHEDULER_ENABLED")
 
     log_level: str = Field("INFO", alias="LOG_LEVEL")
+    environment: str = Field("development", alias="ENVIRONMENT")
+    # empty = Sentry off; release comes from SENTRY_RELEASE (set by deploy/azure.sh)
+    sentry_dsn: str = Field("", alias="SENTRY_DSN")
 
     # Drafting agent model; override via AGENT_MODEL env var.
     agent_model: str = Field("claude-sonnet-4-5", alias="AGENT_MODEL")

@@ -23,6 +23,7 @@ dependencies = [
     "pypdf>=4.0.0",
     "pyjwt>=2.9.0",
     "bcrypt>=4.2.0",
+    "sentry-sdk[fastapi]>=3.0.1",
 ]
 
 [project.optional-dependencies]

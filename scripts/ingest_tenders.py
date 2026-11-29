@@ -19,7 +19,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import sentry_sdk  # noqa: E402
+
 from app.core.logging import configure_logging  # noqa: E402
+from app.core.observability import init_sentry  # noqa: E402
 from app.ingestion.scheduler import ingest_awards_pipeline, ingest_pipeline  # noqa: E402
 from app.repositories.mongo import close_client  # noqa: E402
 
@@ -41,6 +44,7 @@ async def main() -> int:
     )
     args = parser.parse_args()
     configure_logging()
+    init_sentry()
     since = datetime.now(UTC) - timedelta(days=args.days)
     failed = False
     try:
@@ -53,6 +57,7 @@ async def main() -> int:
                 print(f"ingested {awards} awards ({args.days} days)")
             except Exception as exc:
                 print(f"awards ingest failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+                sentry_sdk.capture_exception(exc)
                 failed = True
     finally:
         await close_client()

@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from app.api.routers import analytics, auth, awards, companies, drafts, matches, tenders
 from app.core.exceptions import BidPilotError, bidpilot_exception_handler
 from app.core.logging import configure_logging
+from app.core.observability import init_sentry
 from app.core.settings import settings
 from app.ingestion.scheduler import start_scheduler, stop_scheduler
 from app.repositories.demo_usage import ensure_demo_indexes
@@ -34,6 +35,8 @@ async def lifespan(app: FastAPI):
     stop_scheduler()
     await close_client()
 
+
+init_sentry()
 
 app = FastAPI(title="BidPilot", version="0.1.0", lifespan=lifespan)
 

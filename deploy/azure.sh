@@ -5,10 +5,12 @@
 # Run from the repo root on the Mac, step by step:
 #   ./deploy/azure.sh infra      # RG, identity, Key Vault, SWA
 #   ./deploy/azure.sh secrets    # mongodb-uri / anthropic-api-key from .env.atlas / .env, fresh secret-key
+#                                # sentry-dsn is set by hand: az keyvault secret set --vault-name kv-bidpilot7392 -n sentry-dsn --value <dsn>
 #   ./deploy/azure.sh app        # backend Container App
 #   ./deploy/azure.sh job        # scheduled ingest job
 #   ./deploy/azure.sh frontend   # build + swa deploy
 #   ./deploy/azure.sh smoke      # /health/ready, /auth/demo
+#   ./deploy/azure.sh sentry     # add sentry-dsn to an app + job created before Sentry
 #   ./deploy/azure.sh update     # new image tag on app + job (IMAGE_TAG=<sha>)
 #
 # Never prints secret values.
@@ -40,9 +42,11 @@ kv_secrets() {
   printf '%s ' \
     "mongodb-uri=keyvaultref:$kv/secrets/mongodb-uri,identityref:$id" \
     "anthropic-api-key=keyvaultref:$kv/secrets/anthropic-api-key,identityref:$id" \
-    "secret-key=keyvaultref:$kv/secrets/secret-key,identityref:$id"
+    "secret-key=keyvaultref:$kv/secrets/secret-key,identityref:$id" \
+    "sentry-dsn=keyvaultref:$kv/secrets/sentry-dsn,identityref:$id"
 }
-SECRET_ENVS=(MONGODB_URI=secretref:mongodb-uri ANTHROPIC_API_KEY=secretref:anthropic-api-key SECRET_KEY=secretref:secret-key MONGO_DB_NAME=bidpilot)
+SECRET_ENVS=(MONGODB_URI=secretref:mongodb-uri ANTHROPIC_API_KEY=secretref:anthropic-api-key SECRET_KEY=secretref:secret-key
+  SENTRY_DSN=secretref:sentry-dsn MONGO_DB_NAME=bidpilot ENVIRONMENT=production)
 
 infra() {
   az group create -n "$RG" -l "$LOC" -o none
@@ -80,7 +84,7 @@ app() {
     --user-assigned "$(id_id)" \
     --secrets $(kv_secrets) \
     --env-vars "${SECRET_ENVS[@]}" \
-      ENVIRONMENT=production SCHEDULER_ENABLED=false \
+      SCHEDULER_ENABLED=false SENTRY_RELEASE="$IMAGE_TAG" \
       CORS_ORIGINS="https://$(swa_host)" \
       DEMO_EMAIL="$DEMO_EMAIL" DEMO_DAILY_DRAFTS=2 DEMO_DAILY_MATCHES=10 \
     -o none
@@ -96,7 +100,8 @@ job() {
     --command python --args scripts/ingest_tenders.py \
     --mi-user-assigned "$(id_id)" \
     --secrets $(kv_secrets) \
-    --env-vars "${SECRET_ENVS[@]}" SCHEDULER_ENABLED=false INGEST_DAYS=2 INGEST_AWARDS=true \
+    --env-vars "${SECRET_ENVS[@]}" SCHEDULER_ENABLED=false SENTRY_RELEASE="$IMAGE_TAG" \
+      INGEST_DAYS=2 INGEST_AWARDS=true \
     -o none
   echo "job ok. Manual run: az containerapp job start -g $RG -n $JOB"
 }
@@ -118,10 +123,24 @@ smoke() {
     -H "Origin: https://$(swa_host)" -H "Access-Control-Request-Method: POST"
 }
 
+sentry() {
+  # One-off for app + job created before Sentry; new ones get it from kv_secrets / SECRET_ENVS.
+  local ref; ref="sentry-dsn=keyvaultref:$(kv_uri)/secrets/sentry-dsn,identityref:$(id_id)"
+  az keyvault secret show --vault-name "$KV_NAME" -n sentry-dsn --query name -o none
+  az containerapp secret set -g "$RG" -n "$APP" --secrets "$ref" -o none
+  az containerapp job secret set -g "$RG" -n "$JOB" --secrets "$ref" -o none
+  az containerapp job update -g "$RG" -n "$JOB" \
+    --set-env-vars SENTRY_DSN=secretref:sentry-dsn ENVIRONMENT=production -o none
+  # the app's env vars change with the next update (new revision)
+  echo "sentry ok. Next: IMAGE_TAG=<sha7> $0 update"
+}
+
 update() {
-  az containerapp update -g "$RG" -n "$APP" --image "$IMAGE" --revision-suffix "$IMAGE_TAG" -o none
-  az containerapp job update -g "$RG" -n "$JOB" --image "$IMAGE" -o none
+  az containerapp update -g "$RG" -n "$APP" --image "$IMAGE" --revision-suffix "$IMAGE_TAG" \
+    --set-env-vars SENTRY_DSN=secretref:sentry-dsn SENTRY_RELEASE="$IMAGE_TAG" -o none
+  az containerapp job update -g "$RG" -n "$JOB" --image "$IMAGE" \
+    --set-env-vars SENTRY_RELEASE="$IMAGE_TAG" -o none
   echo "updated to $IMAGE"
 }
 
-"${1:?usage: $0 infra|secrets|app|job|frontend|smoke|update}"
+"${1:?usage: $0 infra|secrets|app|job|sentry|frontend|smoke|update}"
