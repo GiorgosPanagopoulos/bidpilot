@@ -23,3 +23,4 @@ frontend/dist/
 *.local
 .env.atlas
 .vscode/
+*.tsbuildinfo

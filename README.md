@@ -34,11 +34,25 @@
 
 ---
 
+## Live Demo
+
+**[calm-field-0413f2e0f.4.azurestaticapps.net](https://calm-field-0413f2e0f.4.azurestaticapps.net)**
+
+Click **"Δοκιμή χωρίς λογαριασμό"** on the login page for one-click access as a read-only guest of a fictional IT supplier ("Ψηφιακές Λύσεις Αττικής ΑΕ - Demo"). Tenders and awards are real, refreshed daily from TED and ΔΙΑΥΓΕΙΑ. The guest account is shared, so drafting and re-matching have small daily limits. The UI is in Greek.
+
+API docs: [ca-bidpilot-backend.kindsmoke-b2d9171c.germanywestcentral.azurecontainerapps.io/docs](https://ca-bidpilot-backend.kindsmoke-b2d9171c.germanywestcentral.azurecontainerapps.io/docs). The backend scales to zero, so the first request after idle can take a few seconds.
+
+<div align="center">
+<img src="docs/screenshots/login.png" width="900" alt="BidPilot login" />
+</div>
+
+---
+
 ## Overview
 
-BidPilot is a supplier-side tender intelligence backend. It ingests public tenders from TED (Tenders Electronic Daily), matches them to a company profile via a two-stage hybrid engine (semantic retrieval followed by explainable rule re-ranking), screens each match through a declarative eligibility engine, and runs a ReAct agent that reads the tender document (PDF), extracts structured requirements, analyses capability gaps, and drafts a cited technical proposal section by section. Phase 4 adds a second ingestion source (ΔΙΑΥΓΕΙΑ public contract awards) and an analytics layer: historical pricing per CPV, supplier win rates, and award trends. All draft output is marked `needs_review`: the API enforces a mandatory human-review gate and provides no auto-submit path.
+BidPilot is a supplier-side tender intelligence app. It ingests public tenders from TED (Tenders Electronic Daily), matches them to a company profile via a two-stage hybrid engine (semantic retrieval followed by explainable rule re-ranking), screens each match through a declarative eligibility engine, and runs a ReAct agent that reads the tender document (PDF), extracts structured requirements, analyses capability gaps, and drafts a cited technical proposal section by section. Phase 4 adds a second ingestion source (ΔΙΑΥΓΕΙΑ public contract awards) and an analytics layer: historical pricing per CPV, supplier win rates, and award trends. All draft output is marked `needs_review`: the API enforces a mandatory human-review gate and provides no auto-submit path.
 
-Built on the same production architecture as ProcureAI: ContextVar multi-tenancy via the `X-Company-Id` header, custom exceptions with a global FastAPI handler, fire-and-forget Mongo audit logging, file-based versioned prompts with hot-reload via the `PromptLoader` singleton, and full CI (ruff, mypy, pytest).
+Built on the same production architecture as ProcureAI: JWT auth with the tenant taken from the token, custom exceptions with a global FastAPI handler, fire-and-forget Mongo audit logging, file-based versioned prompts with hot-reload via the `PromptLoader` singleton, and full CI (ruff, mypy, pytest).
 
 ---
 
@@ -61,16 +75,18 @@ Built on the same production architecture as ProcureAI: ContextVar multi-tenancy
 | Human-in-the-Loop | `BidDraft.status` is always `needs_review`; the API response includes a mandatory-review notice; no auto-submit path exists |
 | File-Based Versioned Prompts | `PromptLoader` singleton reads `agent/prompts/{name}/{version}.txt` fresh on every call (hot-reloadable); used for all LLM instructions |
 | Token and Cost Tracking | `TokenCostCallback` accumulates input/output tokens per agent run; `TokenUsage.cost_usd` computes cost from a per-model rate table |
-| Multi-Tenancy | `X-Company-Id` header propagated to a Python `ContextVar`; all Mongo writes and audit events carry tenant identity |
+| Auth and Multi-Tenancy | JWT (PyJWT + bcrypt) with `company_id` in the token and admin / member / viewer roles; the tenant comes from the token only, and requests for another company return 404 |
+| One-Click Demo | `POST /auth/demo` signs in a shared read-only guest; per-day limits on drafts and match runs, refunded when a run fails |
 | Fire-and-Forget Audit Log | Non-blocking `asyncio.ensure_future` writes every company, tender, match, and draft event to `audit_log` |
 | Custom Exception Layer | Typed hierarchy with a single global FastAPI handler |
-| APScheduler Cron | Daily auto-ingestion at 06:00 UTC (configurable via `INGEST_CRON`), also triggerable on-demand |
+| Daily Ingestion | In production an Azure Container Apps Job runs `scripts/ingest_tenders.py` at 06:00 UTC: tenders, re-matching of every company, then awards. Locally APScheduler does the same (`INGEST_CRON`, `SCHEDULER_ENABLED`) |
 | Award Ingestion | Async `DiavgeiaSource` fetches contract-award decisions from the ΔΙΑΥΓΕΙΑ opendata API; normalises to a canonical `Award` model; `KimdisSource` stub raises `SourceUnavailableError` as a documented placeholder |
 | Scheduled Award Sync | APScheduler runs `ingest_awards_pipeline` on the same cron as tender ingestion; also triggerable via `POST /awards/ingest` |
 | Pricing Analytics | `compute_pricing_stats` returns min, max, mean, median, p25, p75 over `award_value` for any CPV/date scope; chart-ready JSON for Recharts |
-| Supplier Win Rates | `compute_win_rates` aggregates awards per supplier, computes `win_share` against total scope, ranks by `awards_won`; supports `top_n` cap |
+| Supplier Win Rates | `compute_win_rates` aggregates awards per supplier, grouped by VAT number (ΑΦΜ) so spelling variants count as one company, computes `win_share` against total scope, ranks by `awards_won`; supports `top_n` cap |
 | Award Trends | `compute_trends` buckets awards by month, quarter, or year; returns `TrendSeries` with count, total, and mean per period |
-| CI Pipeline | GitHub Actions: ruff lint, mypy type-check, pytest, gated on pushes and PRs to `main` |
+| CI Pipeline | GitHub Actions: ruff, mypy, pytest (pinned deps via `constraints.txt`), frontend lint/type-check/tests/build, and an amd64 image pushed to GHCR on every push to `main` |
+| Observability | Sentry for 5xx and logged errors in the API and the ingest Job, with no PII, request bodies or local variables; `/health` and `/health/ready` (Mongo ping) probes |
 
 ---
 
@@ -153,7 +169,7 @@ graph TD
     WINRATE --> ROUTERS
     TRENDS --> ROUTERS
 
-    CTX["ContextVar Tenant\nX-Company-Id header"] -.->|cross-cutting| ROUTERS
+    CTX["JWT tenant\ncompany_id from token"] -.->|cross-cutting| ROUTERS
     AUDIT["fire-and-forget\nAudit Log"] -.->|audit_log collection| MONGO
 ```
 
@@ -179,7 +195,9 @@ graph TD
 | Zustand | **Zustand v5** | Lightweight state management (persist middleware for company profile) |
 | Recharts | **Recharts v2** | BarChart / AreaChart for analytics |
 | Framer Motion | **Framer Motion v11** | Page transitions and animated UI |
-| Vitest | **Vitest + React Testing Library** | Component unit tests (16 tests) |
+| Vitest | **Vitest + React Testing Library** | Frontend unit tests |
+| Azure | **Azure Container Apps, Static Web Apps, Key Vault** | Scale-to-zero API, scheduled ingest Job, static frontend, secrets via managed identity |
+| Sentry | **Sentry** | Error monitoring for the API and the ingest Job |
 
 ---
 
@@ -228,11 +246,11 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 
 # 3. Install with dev extras
-pip install -e ".[dev]"
+pip install -c constraints.txt -e ".[dev]"
 
 # 4. Configure environment
 cp .env.example .env
-# Edit .env: set ANTHROPIC_API_KEY and MONGODB_URI at minimum
+# Edit .env: set ANTHROPIC_API_KEY, MONGODB_URI and SECRET_KEY (32+ chars) at minimum
 
 # 5. Run
 uvicorn app.main:app --reload
@@ -249,6 +267,12 @@ uvicorn app.main:app --reload
 |----------|-------------|:--------:|---------|
 | `ANTHROPIC_API_KEY` | Anthropic API key for Claude LLM | **Yes** | |
 | `MONGODB_URI` | MongoDB Atlas connection string | **Yes** | |
+| `SECRET_KEY` | JWT signing key, 32+ characters | **Yes** | |
+| `CORS_ORIGINS` | Comma-separated allowed origins | No | `http://localhost:5173` |
+| `DEMO_EMAIL` | Guest user for `POST /auth/demo`; empty disables the demo login | No | |
+| `DEMO_DAILY_DRAFTS` / `DEMO_DAILY_MATCHES` | Per-day limits for the demo user | No | `2` / `10` |
+| `SCHEDULER_ENABLED` | Run APScheduler in the API process (off in production, where the Job ingests) | No | `true` |
+| `SENTRY_DSN` | Sentry DSN; empty disables Sentry | No | |
 | `MONGO_DB_NAME` | MongoDB database name | No | `bidpilot` |
 | `TED_API_BASE` | TED eForms API v3 base URL | No | `https://api.ted.europa.eu/v3` |
 | `WEIGHT_SEMANTIC` | Semantic score weight in final match score | No | `0.6` |
@@ -267,6 +291,9 @@ uvicorn app.main:app --reload
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
+| `POST` | `/auth/login` | Email and password; returns a JWT |
+| `POST` | `/auth/demo` | One-click guest login (enabled when `DEMO_EMAIL` is set) |
+| `GET` | `/auth/me` | Current user |
 | `POST` | `/companies` | Create or update a company profile |
 | `GET` | `/companies/{company_id}` | Retrieve a company profile by ID |
 | `POST` | `/tenders/ingest` | Trigger an on-demand TED ingestion run; returns `{"ingested": N}` (HTTP 202) |
@@ -283,8 +310,9 @@ uvicorn app.main:app --reload
 | `GET` | `/analytics/win-rates` | Supplier win rates ranked by `awards_won`; supports `cpv`, `authority`, `from`, `to`, `top_n` |
 | `GET` | `/analytics/trends` | Award trend series bucketed by `interval` (month/quarter/year); supports `cpv`, `authority`, `from`, `to` |
 | `GET` | `/health` | Liveness probe |
+| `GET` | `/health/ready` | Readiness probe: pings MongoDB, 503 when it is down |
 
-All endpoints accept the optional `X-Company-Id` header for multi-tenant context propagation. Draft endpoints enforce that the result requires mandatory human review before any submission.
+All endpoints except `/health*` and `/auth/login|demo` require `Authorization: Bearer <token>`; the company comes from the token. Draft endpoints enforce that the result requires mandatory human review before any submission.
 
 ---
 
@@ -375,6 +403,20 @@ bidpilot/
 
 ---
 
+## Deployment
+
+Same pattern as ProcureAI, scripted in `deploy/azure.sh` (`infra | secrets | app | job | sentry | frontend | smoke | update`):
+
+- **API**: Azure Container Apps, 0-1 replicas, image from GHCR tagged with the commit sha.
+- **Ingest**: Container Apps Job on a daily cron (tenders, re-match, awards).
+- **Frontend**: Azure Static Web Apps (Free).
+- **Data**: MongoDB Atlas M0 with an Atlas Vector Search index on tender embeddings.
+- **Secrets**: Key Vault, read by a user-assigned managed identity. No `.env` in the image.
+
+Release: push to `main`, wait for green CI, then `IMAGE_TAG=<sha7> ./deploy/azure.sh update`.
+
+---
+
 ## Roadmap
 
 - Phase 1 - Ingestion + Hybrid Match MVP (Complete)
@@ -382,6 +424,7 @@ bidpilot/
 - Phase 3 - RAG Bid Drafting (ReAct agent, requirement extraction, gap analysis, cited drafts) (Complete)
 - Phase 4 - Award Analytics (ΔΙΑΥΓΕΙΑ ingestion, pricing stats, win rates, trend series) (Complete)
 - Frontend - React 19 / TS / Vite / Tailwind v4 (Tender Feed + Bid Workspace + Analytics) (Complete)
+- Deploy - JWT auth, demo account, Docker, Atlas Vector Search, Azure, Sentry (Complete)
 
 ---
 

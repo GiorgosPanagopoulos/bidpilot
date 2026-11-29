@@ -104,7 +104,7 @@ export function LoginPage() {
         </div>
 
         <p className="relative mt-12 font-mono text-[11px] text-white/40">
-          Πηγή δεδομένων: TED · Επίσημη Εφημερίδα της ΕΕ
+          Πηγές δεδομένων: TED · Διαύγεια
         </p>
       </aside>
 
