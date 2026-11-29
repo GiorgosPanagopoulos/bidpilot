@@ -107,3 +107,8 @@
   border-radius: 4px;
   border: 2px solid var(--color-canvas);
 }
+
+/* iOS Safari centers the value of an appearance-none date input. */
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+}

@@ -13,6 +13,9 @@ const INTERVALS = [
   { value: "year", text: "Έτος", per: "έτος" },
 ] as const;
 
+// iOS Safari gives date inputs an intrinsic min width that overflows narrow cards.
+const dateInput = `${input} min-w-0 appearance-none min-h-[38px]`;
+
 function Panel({
   title,
   className = "",
@@ -100,7 +103,7 @@ export function AnalyticsPage() {
             type="date"
             value={from}
             onChange={(e) => setFilter("from", e.target.value)}
-            className={input}
+            className={dateInput}
           />
         </div>
         <div>
@@ -112,7 +115,7 @@ export function AnalyticsPage() {
             type="date"
             value={to}
             onChange={(e) => setFilter("to", e.target.value)}
-            className={input}
+            className={dateInput}
           />
         </div>
         <div>
