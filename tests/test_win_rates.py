@@ -100,3 +100,52 @@ def test_unknown_supplier_excluded():
     rates = compute_win_rates([award(UNKNOWN_SUPPLIER), award(UNKNOWN_SUPPLIER), award("ΑΛΦΑ ΑΕ")])
     assert [r.supplier_name for r in rates] == ["ΑΛΦΑ ΑΕ"]
     assert rates[0].win_share == 1.0
+
+
+def test_win_rates_group_by_vat_across_spellings():
+    awards = [
+        _award("ΑΛΦΑ ΠΛΗΡΟΦΟΡΙΚΗ ΑΕ", "100", vat="099999999"),
+        _award("ΑΛΦΑ ΠΛΗΡΟΦΟΡΙΚΗ Α.Ε.", "200", vat="EL 099999999"),
+        _award("ΑΛΦΑ ΠΛΗΡΟΦΟΡΙΚΗ ΑΕ", "300", vat="99999999"),
+        _award("ΒΗΤΑ ΟΕ", "50", vat="088888888"),
+    ]
+    rates = compute_win_rates(awards)
+
+    assert len(rates) == 2
+    assert rates[0].supplier_name == "ΑΛΦΑ ΠΛΗΡΟΦΟΡΙΚΗ ΑΕ"
+    assert rates[0].awards_won == 3
+    assert rates[0].total_value == Decimal("600")
+    assert rates[0].win_share == pytest.approx(3 / 4)
+
+
+def test_win_rates_missing_vat_joins_same_name():
+    awards = [_award("ΓΑΜΜΑ ΑΕ", "100", vat="077777777"), _award("ΓΑΜΜΑ ΑΕ", "100")]
+    rates = compute_win_rates(awards)
+
+    assert len(rates) == 1
+    assert rates[0].awards_won == 2
+    assert rates[0].supplier_vat == "077777777"
+
+
+def test_win_rates_same_name_different_vat_stay_apart():
+    awards = [_award("ΔΕΛΤΑ ΑΕ", "100", vat="066666666"), _award("ΔΕΛΤΑ ΑΕ", "100", vat="055555555")]
+    assert len(compute_win_rates(awards)) == 2
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("EL099999999", "099999999"),
+        ("gr 099.999.999", "099999999"),
+        ("99999999", "099999999"),
+        ("000000000", None),
+        ("ABC", None),
+        ("1234567890", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_normalize_vat(raw, expected):
+    from app.services.analytics import normalize_vat
+
+    assert normalize_vat(raw) == expected

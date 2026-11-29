@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections import defaultdict
+import re
+from collections import Counter, defaultdict
 from decimal import Decimal
 from typing import Literal
 
@@ -14,6 +15,17 @@ from app.models.award import (
 )
 
 _ZERO = Decimal("0")
+_VAT_PREFIX = re.compile(r"^(EL|GR)", re.IGNORECASE)
+
+
+def normalize_vat(vat: str | None) -> str | None:
+    """Canonical Greek VAT (ΑΦΜ): no spaces/dots, no EL/GR prefix, 9 digits."""
+    if not vat:
+        return None
+    s = _VAT_PREFIX.sub("", re.sub(r"[\s.\-]", "", vat))
+    if not s.isdigit() or len(s) > 9 or set(s) == {"0"}:
+        return None
+    return s.zfill(9)
 
 
 def compute_pricing_stats(awards: list[Award], cpv: str | None = None) -> PricingStats:
@@ -80,31 +92,43 @@ def compute_win_rates(
     if not awards:
         return []
 
-    totals: dict[str, Decimal] = defaultdict(lambda: _ZERO)
-    counts: dict[str, int] = defaultdict(int)
-    vats: dict[str, str | None] = {}
-
     # Decisions without a named contractor would otherwise top the chart as one "supplier".
     awards = [a for a in awards if a.supplier_name != UNKNOWN_SUPPLIER]
     if not awards:
         return []
 
+    # Same company often appears under several spellings; the VAT number is the identity.
+    name_to_vat: dict[str, str] = {}
     for a in awards:
-        key = a.supplier_name
+        vat = normalize_vat(a.supplier_vat)
+        if vat:
+            name_to_vat.setdefault(a.supplier_name, vat)
+
+    totals: dict[str, Decimal] = defaultdict(lambda: _ZERO)
+    counts: dict[str, int] = defaultdict(int)
+    names: dict[str, Counter[str]] = defaultdict(Counter)
+    vats: dict[str, str | None] = {}
+
+    for a in awards:
+        vat = normalize_vat(a.supplier_vat) or name_to_vat.get(a.supplier_name)
+        key = f"vat:{vat}" if vat else f"name:{a.supplier_name}"
         counts[key] += 1
         totals[key] += a.award_value
-        vats.setdefault(key, a.supplier_vat)
+        names[key][a.supplier_name] += 1
+        if vats.get(key) is None:
+            vats[key] = a.supplier_vat or vat
 
     total_awards = len(awards)
     rates = [
         SupplierWinRate(
-            supplier_name=name,
-            supplier_vat=vats[name],
-            awards_won=counts[name],
-            total_value=totals[name],
-            win_share=counts[name] / total_awards,
+            # Most frequent spelling; ties keep the first one seen.
+            supplier_name=names[key].most_common(1)[0][0],
+            supplier_vat=vats[key],
+            awards_won=counts[key],
+            total_value=totals[key],
+            win_share=counts[key] / total_awards,
         )
-        for name in counts
+        for key in counts
     ]
     rates.sort(key=lambda r: r.awards_won, reverse=True)
 

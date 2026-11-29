@@ -21,11 +21,23 @@ interface AnalyticsState extends AnalyticsFilters {
   fetchAll: () => Promise<void>;
 }
 
+// Local-date YYYY-MM-DD; toISOString would shift to UTC and can land on the previous day.
+function isoDate(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function lastTwelveMonths(today = new Date()): { from: string; to: string } {
+  const from = new Date(today);
+  from.setFullYear(from.getFullYear() - 1);
+  return { from: isoDate(from), to: isoDate(today) };
+}
+
 export const useAnalyticsStore = create<AnalyticsState>((set, get) => ({
   cpv: "",
   authority: "",
-  from: "",
-  to: "",
+  // Explicit range: Safari renders an empty date input as today, which reads like an active filter.
+  ...lastTwelveMonths(),
   interval: "month",
   pricing: null,
   winRates: [],
