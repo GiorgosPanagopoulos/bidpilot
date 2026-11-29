@@ -45,3 +45,7 @@ async def list_cpv_divisions() -> set[str]:
     """2-digit CPV divisions across all company profiles (scope for award ingest)."""
     codes = await get_db()[COLLECTION].distinct("cpv_codes")
     return {str(c)[:2] for c in codes if c and len(str(c)) >= 2}
+
+
+async def list_company_ids() -> list[str]:
+    return [str(doc["_id"]) async for doc in get_db()[COLLECTION].find({}, {"_id": 1})]

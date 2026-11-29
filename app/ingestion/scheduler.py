@@ -8,8 +8,10 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from app.core.settings import settings
 from app.ingestion.diavgeia import DiavgeiaSource
 from app.ingestion.ted import TEDSource
+from app.matching.matcher import run_matching
 from app.repositories.awards import upsert_award
-from app.repositories.companies import list_cpv_divisions
+from app.repositories.companies import get_company, list_company_ids, list_cpv_divisions
+from app.repositories.matches import replace_matches
 from app.repositories.tenders import delete_superseded, upsert_tender
 from app.vectorstore.tender_vectors import vector_fields
 
@@ -58,11 +60,32 @@ async def ingest_awards_pipeline(since: datetime | None = None) -> int:
     return count
 
 
+async def rematch_companies() -> tuple[dict[str, int], list[str]]:
+    """Recompute stored matches for every company after an ingest.
+
+    One company failing must not leave the others stale. Returns counts per company
+    and the ids that failed.
+    """
+    counts: dict[str, int] = {}
+    failed: list[str] = []
+    for company_id in await list_company_ids():
+        try:
+            results = await run_matching(await get_company(company_id))
+            await replace_matches(company_id, results)
+            counts[company_id] = len(results)
+        except Exception:
+            logger.exception("rematch failed for company %s", company_id)
+            failed.append(company_id)
+    logger.info("rematched %d companies, %d failed", len(counts), len(failed))
+    return counts, failed
+
+
 async def _run_tenders_job() -> None:
     """APScheduler entry-point for tender ingestion. Exceptions are logged, never re-raised."""
     try:
         count = await ingest_pipeline()
         logger.info("scheduled tender ingestion completed: %d records", count)
+        await rematch_companies()
     except Exception as exc:
         logger.error(
             "scheduled tender ingestion failed: %s: %s",

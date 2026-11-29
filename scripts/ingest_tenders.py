@@ -2,10 +2,12 @@
 
     python scripts/ingest_tenders.py --days 60
     python scripts/ingest_tenders.py --days 2 --awards   # tenders + Diavgeia awards
+    python scripts/ingest_tenders.py --no-match          # skip the rematch of every company
 
 Defaults come from INGEST_DAYS / INGEST_AWARDS, so the cron job needs no flags.
 
 Same pipeline as POST /tenders/ingest. Also the entrypoint for the ingest cron job.
+After the tenders, matches are recomputed for every company (new tenders in, expired out).
 """
 
 from __future__ import annotations
@@ -23,7 +25,11 @@ import sentry_sdk  # noqa: E402
 
 from app.core.logging import configure_logging  # noqa: E402
 from app.core.observability import init_sentry  # noqa: E402
-from app.ingestion.scheduler import ingest_awards_pipeline, ingest_pipeline  # noqa: E402
+from app.ingestion.scheduler import (  # noqa: E402
+    ingest_awards_pipeline,
+    ingest_pipeline,
+    rematch_companies,
+)
 from app.repositories.mongo import close_client  # noqa: E402
 
 
@@ -42,6 +48,13 @@ async def main() -> int:
         default=os.getenv("INGEST_AWARDS", "").lower() in ("1", "true", "yes"),
         help="also ingest Diavgeia awards",
     )
+    parser.add_argument(
+        "--no-match",
+        dest="match",
+        action="store_false",
+        default=os.getenv("INGEST_MATCH", "true").lower() in ("1", "true", "yes"),
+        help="skip recomputing matches",
+    )
     args = parser.parse_args()
     configure_logging()
     init_sentry()
@@ -50,6 +63,12 @@ async def main() -> int:
     try:
         count = await ingest_pipeline(since=since)
         print(f"ingested {count} tenders ({args.days} days)")
+        if args.match:
+            counts, match_failed = await rematch_companies()
+            print(f"rematched {len(counts)} companies: {counts}")
+            if match_failed:  # each failure is already in Sentry via logger.exception
+                print(f"rematch failed for: {', '.join(match_failed)}", file=sys.stderr)
+                failed = True
         if args.awards:
             # Awards failing must not hide a good tender run, but the job exits non-zero.
             try:
